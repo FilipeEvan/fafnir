@@ -48,7 +48,7 @@ public class LancamentoModel implements Serializable {
     @Column(nullable = false)
     private Integer quantidade;
 
-    @Column(length = 44)
+    @Column(length = 50)
     private String notaFiscal;
 
     @Column(precision = 9, scale = 3)
