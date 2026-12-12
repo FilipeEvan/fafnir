@@ -29,7 +29,7 @@ public record LancamentoRequestDto(
         @Positive(message = "A quantidade deve ser maior que zero.")
         Integer quantidade,
 
-        @Size(max = 44, message = "A nota fiscal deve ter no máximo 50 caracteres.")
+        @Size(max = 50, message = "A nota fiscal deve ter no máximo 50 caracteres.")
         String notaFiscal,
 
         @Positive(message = "O peso unitário deve ser maior que zero.")
