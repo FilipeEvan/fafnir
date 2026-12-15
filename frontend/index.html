@@ -1,671 +1,1300 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fafnir — Controle de Estoque IoT</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css" />
-</head>
-<body>
-  <!-- Notificações / Toasts -->
-  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fafnir — Controle de Estoque IoT</title>
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem("fafnir_theme") === "dark") {
+            document.documentElement.setAttribute("data-theme", "dark");
+          }
+        } catch (_e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <!-- Notificações / Toasts -->
+    <div
+      id="toast-container"
+      class="toast-container"
+      aria-live="polite"
+      aria-atomic="false"
+    ></div>
 
-  <!-- Modal de Confirmação -->
-  <div id="confirm-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" hidden>
-    <div class="modal-card">
-      <div class="modal-header">
-        <div class="modal-icon modal-icon-danger" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
+    <!-- Modal de Confirmação -->
+    <div
+      id="confirm-modal"
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-modal-title"
+      hidden
+    >
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="modal-icon modal-icon-danger" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+              ></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+          </div>
+          <div>
+            <h3 id="confirm-modal-title" class="modal-title">
+              Confirmar exclusão
+            </h3>
+            <p id="confirm-modal-message" class="modal-message">
+              Tem certeza que deseja excluir este item?
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 id="confirm-modal-title" class="modal-title">Confirmar exclusão</h3>
-          <p id="confirm-modal-message" class="modal-message">Tem certeza que deseja excluir este item?</p>
+        <div class="modal-actions">
+          <button
+            type="button"
+            id="confirm-modal-cancel"
+            class="btn btn-secondary"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            id="confirm-modal-confirm"
+            class="btn btn-danger"
+          >
+            <span class="btn-label">Excluir</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
         </div>
-      </div>
-      <div class="modal-actions">
-        <button type="button" id="confirm-modal-cancel" class="btn btn-secondary">Cancelar</button>
-        <button type="button" id="confirm-modal-confirm" class="btn btn-danger">
-          <span class="btn-label">Excluir</span>
-          <span class="btn-spinner" aria-hidden="true"></span>
-        </button>
       </div>
     </div>
-  </div>
 
-  <!-- ====================================================================
+    <!-- ====================================================================
        TELA DE LOGIN (exclusiva antes da autenticação)
        ==================================================================== -->
-  <main id="login-view" class="login-screen">
-    <div class="login-card">
-      <div class="login-brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"></path>
-            <path d="M12 12l8-4.5"></path>
-            <path d="M12 12v9"></path>
-            <path d="M12 12L4 7.5"></path>
-          </svg>
-        </div>
-        <h1 class="login-title">Fafnir - Controle de Estoque</h1>
-        <p class="login-subtitle">Acesse o painel de gestão de estoque e bases inteligentes IoT</p>
-      </div>
+    <main id="login-view" class="login-screen">
+      <button
+        type="button"
+        id="login-theme-toggle-btn"
+        class="btn btn-secondary btn-sm theme-toggle-btn login-theme-toggle"
+        data-theme-toggle
+        aria-label="Ativar modo escuro"
+        title="Ativar modo escuro"
+      >
+        <svg
+          class="btn-icon icon-moon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+        <svg
+          class="btn-icon icon-sun"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          hidden
+        >
+          <circle cx="12" cy="12" r="5"></circle>
+          <line x1="12" y1="1" x2="12" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="23"></line>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+          <line x1="1" y1="12" x2="3" y2="12"></line>
+          <line x1="21" y1="12" x2="23" y2="12"></line>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+        <span class="theme-toggle-label">Modo escuro</span>
+      </button>
 
-      <form id="login-form" class="form-stack" novalidate>
-        <div class="form-group">
-          <label for="login-email" class="form-label">E-mail</label>
-          <input
-            type="email"
-            id="login-email"
-            name="email"
-            class="form-control"
-            placeholder="nome@empresa.com.br"
-            autocomplete="email"
-            required
-          />
-          <span class="field-error" id="login-email-error" role="alert"></span>
-        </div>
-
-        <div class="form-group">
-          <label for="login-senha" class="form-label">Senha</label>
-          <div class="input-password-wrap">
-            <input
-              type="password"
-              id="login-senha"
-              name="senha"
-              class="form-control"
-              placeholder="Digite sua senha"
-              autocomplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              id="toggle-password-btn"
-              class="password-toggle"
-              aria-label="Mostrar senha"
-              aria-pressed="false"
+      <div class="login-card">
+        <div class="login-brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
             >
-              <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                <circle cx="12" cy="12" r="3"></circle>
-              </svg>
-              <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
-                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
-                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
-                <line x1="1" y1="1" x2="23" y2="23"></line>
-              </svg>
-            </button>
-          </div>
-          <span class="field-error" id="login-senha-error" role="alert"></span>
-        </div>
-
-        <button type="submit" id="login-submit-btn" class="btn btn-primary btn-block btn-lg">
-          <span class="btn-label">Entrar</span>
-          <span class="btn-spinner" aria-hidden="true"></span>
-        </button>
-      </form>
-
-      <div class="login-footer">
-        <span>Sistema Fafnir IoT &middot; API v1</span>
-      </div>
-    </div>
-  </main>
-
-  <!-- ====================================================================
-       APLICAÇÃO PRINCIPAL (SPA - oculta até login bem-sucedido)
-       ==================================================================== -->
-  <div id="app-view" class="app-shell" hidden>
-    <!-- Backdrop mobile para menu lateral -->
-    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
-
-    <!-- Barra Lateral -->
-    <aside id="sidebar" class="sidebar" aria-label="Menu principal">
-      <div class="sidebar-header">
-        <div class="sidebar-brand">
-          <div class="brand-mark brand-mark-sm" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"></path>
               <path d="M12 12l8-4.5"></path>
               <path d="M12 12v9"></path>
               <path d="M12 12L4 7.5"></path>
             </svg>
           </div>
-          <div>
-            <span class="sidebar-brand-name">Fafnir</span>
-            <span class="sidebar-brand-tag">Estoque IoT</span>
-          </div>
-        </div>
-        <button type="button" id="sidebar-close-btn" class="icon-btn sidebar-close-btn" aria-label="Fechar menu">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-
-      <nav class="sidebar-nav">
-        <span class="nav-group-label">Gestão</span>
-
-        <button type="button" class="nav-item active" data-section="produtos" aria-current="page">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-            <line x1="12" y1="22.08" x2="12" y2="12"></line>
-          </svg>
-          <span>Produtos</span>
-        </button>
-
-        <button type="button" class="nav-item" data-section="dispositivos">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-            <path d="M16 3H8l-2 4h12l-2-4z"></path>
-            <line x1="6" y1="14" x2="10" y2="14"></line>
-            <circle cx="17" cy="14" r="1"></circle>
-          </svg>
-          <span>Bases Inteligentes</span>
-        </button>
-
-        <span class="nav-group-label">Movimentação</span>
-
-        <button type="button" class="nav-item" data-section="entrada">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="16"></line>
-            <line x1="8" y1="12" x2="16" y2="12"></line>
-          </svg>
-          <span>Nova Entrada</span>
-        </button>
-
-        <button type="button" class="nav-item" data-section="historico">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 16 14"></polyline>
-          </svg>
-          <span>Histórico</span>
-        </button>
-      </nav>
-
-      <div class="sidebar-footer">
-        <div class="sidebar-status">
-          <span class="status-dot"></span>
-          <span>Conectado à API v1</span>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Área Principal -->
-    <div class="app-main">
-      <!-- Barra Superior -->
-      <header class="topbar">
-        <div class="topbar-left">
-          <button type="button" id="menu-toggle-btn" class="icon-btn menu-toggle-btn" aria-label="Abrir menu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
-          </button>
-          <div class="topbar-heading">
-            <h2 id="page-title" class="page-title">Produtos</h2>
-            <p id="page-subtitle" class="page-subtitle">Cadastre e gerencie o catálogo de itens monitorados</p>
-          </div>
+          <h1 class="login-title">Fafnir - Controle de Estoque</h1>
+          <p class="login-subtitle">
+            Acesse o painel de gestão de estoque e dispositivos IoT
+          </p>
         </div>
 
-        <div class="topbar-right">
-          <div class="user-chip" title="Usuário autenticado">
-            <div class="user-avatar" id="user-avatar" aria-hidden="true">U</div>
-            <div class="user-meta">
-              <span class="user-name" id="user-display-name">Usuário</span>
-              <span class="user-role">Operador</span>
-            </div>
-          </div>
-          <button type="button" id="logout-btn" class="btn btn-outline-danger btn-sm">
-            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-              <polyline points="16 17 21 12 16 7"></polyline>
-              <line x1="21" y1="12" x2="9" y2="12"></line>
-            </svg>
-            <span>Sair</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- Conteúdo das 4 Seções -->
-      <main class="content-area">
-        <!-- ================================================================
-             SEÇÃO 1: PRODUTOS
-             ================================================================ -->
-        <section id="section-produtos" class="app-section" aria-label="Produtos">
-          <!-- Card Formulário Produto -->
-          <div class="card" id="produto-form-card">
-            <div class="card-header">
-              <div>
-                <h3 class="card-title" id="produto-form-title">Cadastrar Novo Produto</h3>
-                <p class="card-description" id="produto-form-desc">Informe os dados do item para disponibilizá-lo nas bases inteligentes.</p>
-              </div>
-              <span id="produto-edit-badge" class="badge badge-amber" hidden>Modo de edição</span>
-            </div>
-
-            <form id="produto-form" class="card-body" novalidate>
-              <input type="hidden" id="produto-id" value="" />
-              <div class="form-grid form-grid-4">
-                <div class="form-group col-span-2">
-                  <label for="produto-nome" class="form-label">Nome do Produto <span class="required">*</span></label>
-                  <input
-                    type="text"
-                    id="produto-nome"
-                    name="nome"
-                    class="form-control"
-                    placeholder="Ex.: Parafuso Sextavado M8"
-                    required
-                  />
-                  <span class="field-error" id="produto-nome-error" role="alert"></span>
-                </div>
-
-                <div class="form-group">
-                  <label for="produto-marca" class="form-label">Marca <span class="optional">(opcional)</span></label>
-                  <input
-                    type="text"
-                    id="produto-marca"
-                    name="marca"
-                    class="form-control"
-                    placeholder="Ex.: Ciser"
-                  />
-                </div>
-
-                <div class="form-group">
-                  <label for="produto-peso" class="form-label">Peso <span class="required">*</span></label>
-                  <input
-                    type="number"
-                    id="produto-peso"
-                    name="peso"
-                    class="form-control"
-                    placeholder="Ex.: 250"
-                    step="any"
-                    min="0.0001"
-                    required
-                  />
-                  <span class="field-error" id="produto-peso-error" role="alert"></span>
-                </div>
-
-                <div class="form-group">
-                  <label for="produto-unidade" class="form-label">Unidade de Medida <span class="required">*</span></label>
-                  <select id="produto-unidade" name="unidadeMedida" class="form-control" required>
-                    <option value="">Selecione...</option>
-                    <option value="G">G — Gramas</option>
-                    <option value="KG">KG — Quilogramas</option>
-                    <option value="ML">ML — Mililitros</option>
-                    <option value="L">L — Litros</option>
-                    <option value="UN">UN — Unidades</option>
-                    <option value="CX">CX — Caixas</option>
-                  </select>
-                  <span class="field-error" id="produto-unidade-error" role="alert"></span>
-                </div>
-              </div>
-
-              <div class="form-actions">
-                <button type="submit" id="produto-submit-btn" class="btn btn-primary">
-                  <span class="btn-label">Cadastrar Produto</span>
-                  <span class="btn-spinner" aria-hidden="true"></span>
-                </button>
-                <button type="button" id="produto-cancel-edit-btn" class="btn btn-secondary" hidden>
-                  Cancelar edição
-                </button>
-              </div>
-            </form>
+        <form id="login-form" class="form-stack" novalidate>
+          <div class="form-group">
+            <label for="login-email" class="form-label">E-mail</label>
+            <input
+              type="email"
+              id="login-email"
+              name="email"
+              class="form-control"
+              placeholder="nome@empresa.com.br"
+              autocomplete="email"
+              required
+            />
+            <span
+              class="field-error"
+              id="login-email-error"
+              role="alert"
+            ></span>
           </div>
 
-          <!-- Card Listagem Produtos -->
-          <div class="card">
-            <div class="card-header card-header-wrap">
-              <div class="card-title-row">
-                <h3 class="card-title">Produtos Cadastrados</h3>
-                <span id="produtos-count-badge" class="count-pill">0</span>
-              </div>
-              <div class="card-toolbar">
-                <div class="search-input-wrap">
-                  <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                  </svg>
-                  <input
-                    type="search"
-                    id="produtos-search"
-                    class="form-control form-control-sm"
-                    placeholder="Buscar por nome ou marca..."
-                    aria-label="Buscar produtos"
-                  />
-                </div>
-                <button type="button" id="produtos-refresh-btn" class="btn btn-secondary btn-sm">
-                  <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="23 4 23 10 17 10"></polyline>
-                    <polyline points="1 20 1 14 7 14"></polyline>
-                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-                  </svg>
-                  <span class="btn-label">Atualizar</span>
-                  <span class="btn-spinner" aria-hidden="true"></span>
-                </button>
-              </div>
-            </div>
-
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Nome</th>
-                    <th>Marca</th>
-                    <th class="text-right">Peso</th>
-                    <th>Unidade</th>
-                    <th>Criado Em</th>
-                    <th>Atualizado Em</th>
-                    <th class="text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody id="produtos-tbody">
-                  <tr>
-                    <td colspan="7" class="table-state">Carregando produtos...</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- ================================================================
-             SEÇÃO 2: BASES INTELIGENTES (DISPOSITIVOS)
-             ================================================================ -->
-        <section id="section-dispositivos" class="app-section" aria-label="Bases Inteligentes" hidden>
-          <!-- Card Cadastro de Dispositivo -->
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h3 class="card-title">Cadastrar Nova Base Inteligente</h3>
-                <p class="card-description">Registre uma balança IoT (ESP32) informando seu endereço MAC e capacidade máxima.</p>
-              </div>
-            </div>
-
-            <form id="dispositivo-form" class="card-body" novalidate>
-              <div class="form-grid form-grid-3">
-                <div class="form-group">
-                  <label for="dispositivo-identificador" class="form-label">Identificador (MAC) <span class="required">*</span></label>
-                  <input
-                    type="text"
-                    id="dispositivo-identificador"
-                    name="identificador"
-                    class="form-control font-mono"
-                    placeholder="Ex.: AA:BB:CC:DD:EE:FF"
-                    required
-                  />
-                  <span class="field-error" id="dispositivo-identificador-error" role="alert"></span>
-                </div>
-
-                <div class="form-group">
-                  <label for="dispositivo-peso-maximo" class="form-label">Peso Máximo <span class="required">*</span></label>
-                  <input
-                    type="number"
-                    id="dispositivo-peso-maximo"
-                    name="pesoMaximo"
-                    class="form-control"
-                    placeholder="Ex.: 5000"
-                    step="any"
-                    min="0.0001"
-                    required
-                  />
-                  <span class="field-error" id="dispositivo-peso-maximo-error" role="alert"></span>
-                </div>
-
-                <div class="form-group">
-                  <label for="dispositivo-status" class="form-label">Status Inicial <span class="required">*</span></label>
-                  <select id="dispositivo-status" name="status" class="form-control" required>
-                    <option value="EXECUTANDO">EXECUTANDO</option>
-                    <option value="INTERROMPIDO">INTERROMPIDO</option>
-                    <option value="INDISPONIVEL">INDISPONIVEL</option>
-                  </select>
-                  <span class="field-error" id="dispositivo-status-error" role="alert"></span>
-                </div>
-              </div>
-
-              <div class="form-actions">
-                <button type="submit" id="dispositivo-submit-btn" class="btn btn-primary">
-                  <span class="btn-label">Cadastrar Dispositivo</span>
-                  <span class="btn-spinner" aria-hidden="true"></span>
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <!-- Listagem em Cards de Dispositivos -->
-          <div class="card">
-            <div class="card-header card-header-wrap">
-              <div class="card-title-row">
-                <h3 class="card-title">Bases Monitoradas</h3>
-                <span id="dispositivos-count-badge" class="count-pill">0</span>
-              </div>
-              <div class="card-toolbar">
-                <button type="button" id="dispositivos-refresh-btn" class="btn btn-secondary btn-sm">
-                  <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="23 4 23 10 17 10"></polyline>
-                    <polyline points="1 20 1 14 7 14"></polyline>
-                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-                  </svg>
-                  <span class="btn-label">Atualizar</span>
-                  <span class="btn-spinner" aria-hidden="true"></span>
-                </button>
-              </div>
-            </div>
-
-            <div class="card-body">
-              <div id="dispositivos-grid" class="devices-grid">
-                <div class="empty-state">Carregando bases inteligentes...</div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ================================================================
-             SEÇÃO 3: NOVA ENTRADA DE ESTOQUE
-             ================================================================ -->
-        <section id="section-entrada" class="app-section" aria-label="Nova Entrada de Estoque" hidden>
-          <div class="info-banner info-banner-amber">
-            <div class="info-banner-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="16" x2="12" y2="12"></line>
-                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-              </svg>
-            </div>
-            <div>
-              <strong>Fluxo de pesagem automática (ESP32):</strong>
-              Ao registrar uma nova entrada, o lançamento é criado com pesagem pendente. Em seguida, posicione os itens sobre a base inteligente selecionada para que o dispositivo meça e finalize o peso automaticamente.
-            </div>
-          </div>
-
-          <!-- Confirmação pós-envio -->
-          <div id="entrada-success-banner" class="info-banner info-banner-success" hidden>
-            <div class="info-banner-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                <polyline points="22 4 12 14.01 9 11.01"></polyline>
-              </svg>
-            </div>
-            <div class="info-banner-content">
-              <strong>Entrada registrada! Posicione os itens na base inteligente para concluir a pesagem.</strong>
-              <button type="button" id="entrada-go-historico-btn" class="link-btn">Acompanhar no Histórico &rarr;</button>
-            </div>
-          </div>
-
-          <div class="card card-narrow">
-            <div class="card-header card-header-wrap">
-              <div>
-                <h3 class="card-title">Registrar Nova Entrada de Estoque</h3>
-                <p class="card-description">Selecione o produto, a base inteligente de destino e a quantidade de itens.</p>
-              </div>
-              <button type="button" id="entrada-reload-options-btn" class="btn btn-secondary btn-sm">
-                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="23 4 23 10 17 10"></polyline>
-                  <polyline points="1 20 1 14 7 14"></polyline>
-                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          <div class="form-group">
+            <label for="login-senha" class="form-label">Senha</label>
+            <div class="input-password-wrap">
+              <input
+                type="password"
+                id="login-senha"
+                name="senha"
+                class="form-control"
+                placeholder="Digite sua senha"
+                autocomplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                id="toggle-password-btn"
+                class="password-toggle"
+                aria-label="Mostrar senha"
+                aria-pressed="false"
+              >
+                <svg
+                  class="icon-eye"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
                 </svg>
-                <span class="btn-label">Recarregar listas</span>
-                <span class="btn-spinner" aria-hidden="true"></span>
+                <svg
+                  class="icon-eye-off"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  hidden
+                >
+                  <path
+                    d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"
+                  ></path>
+                  <path
+                    d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"
+                  ></path>
+                  <line x1="1" y1="1" x2="23" y2="23"></line>
+                </svg>
               </button>
             </div>
-
-            <form id="entrada-form" class="card-body" novalidate>
-              <div class="form-grid form-grid-2">
-                <div class="form-group">
-                  <label for="entrada-produto" class="form-label">Produto <span class="required">*</span></label>
-                  <select id="entrada-produto" name="produtoId" class="form-control" required>
-                    <option value="">Carregando produtos...</option>
-                  </select>
-                  <span class="field-error" id="entrada-produto-error" role="alert"></span>
-                </div>
-
-                <div class="form-group">
-                  <label for="entrada-dispositivo" class="form-label">Base Inteligente (Dispositivo) <span class="required">*</span></label>
-                  <select id="entrada-dispositivo" name="dispositivoId" class="form-control" required>
-                    <option value="">Carregando bases...</option>
-                  </select>
-                  <span class="field-error" id="entrada-dispositivo-error" role="alert"></span>
-                </div>
-
-                <div class="form-group">
-                  <label for="entrada-quantidade" class="form-label">Quantidade <span class="required">*</span></label>
-                  <input
-                    type="number"
-                    id="entrada-quantidade"
-                    name="quantidade"
-                    class="form-control"
-                    placeholder="Ex.: 10"
-                    min="1"
-                    step="1"
-                    required
-                  />
-                  <span class="field-error" id="entrada-quantidade-error" role="alert"></span>
-                </div>
-
-                <div class="form-group">
-                  <label for="entrada-nota-fiscal" class="form-label">Nota Fiscal <span class="optional">(opcional)</span></label>
-                  <input
-                    type="text"
-                    id="entrada-nota-fiscal"
-                    name="notaFiscal"
-                    class="form-control"
-                    placeholder="Ex.: NF-e 001234"
-                  />
-                </div>
-
-                <div class="form-group col-span-2">
-                  <label for="entrada-observacao" class="form-label">Observação <span class="optional">(opcional)</span></label>
-                  <textarea
-                    id="entrada-observacao"
-                    name="observacao"
-                    class="form-control"
-                    rows="3"
-                    placeholder="Ex.: Lote recebido do fornecedor principal"
-                  ></textarea>
-                </div>
-              </div>
-
-              <div class="form-actions">
-                <button type="submit" id="entrada-submit-btn" class="btn btn-primary btn-lg">
-                  <span class="btn-label">Registrar Entrada</span>
-                  <span class="btn-spinner" aria-hidden="true"></span>
-                </button>
-                <button type="reset" id="entrada-reset-btn" class="btn btn-secondary">
-                  Limpar campos
-                </button>
-              </div>
-            </form>
+            <span
+              class="field-error"
+              id="login-senha-error"
+              role="alert"
+            ></span>
           </div>
-        </section>
 
-        <!-- ================================================================
-             SEÇÃO 4: HISTÓRICO DE MOVIMENTAÇÕES
+          <button
+            type="submit"
+            id="login-submit-btn"
+            class="btn btn-primary btn-block btn-lg"
+          >
+            <span class="btn-label">Entrar</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <div class="login-footer">
+          <span>Sistema Fafnir IoT &middot; API v1</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- ====================================================================
+       APLICAÇÃO PRINCIPAL (SPA - oculta até login bem-sucedido)
+       ==================================================================== -->
+    <div id="app-view" class="app-shell" hidden>
+      <!-- Backdrop mobile para menu lateral -->
+      <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+      <!-- Barra Lateral -->
+      <aside id="sidebar" class="sidebar" aria-label="Menu principal">
+        <div class="sidebar-header">
+          <button
+            type="button"
+            id="sidebar-brand-btn"
+            class="sidebar-brand"
+            title="Ver dados da empresa"
+            aria-label="Fafnir - Estoque IoT — Ver dados da empresa"
+          >
+            <div class="brand-mark brand-mark-sm" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"></path>
+                <path d="M12 12l8-4.5"></path>
+                <path d="M12 12v9"></path>
+                <path d="M12 12L4 7.5"></path>
+              </svg>
+            </div>
+            <div class="sidebar-brand-text">
+              <span class="sidebar-brand-name">Fafnir</span>
+              <span class="sidebar-brand-tag">Estoque IoT</span>
+            </div>
+          </button>
+          <button
+            type="button"
+            id="sidebar-close-btn"
+            class="icon-btn sidebar-close-btn"
+            aria-label="Fechar menu"
+            title="Fechar menu"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <nav class="sidebar-nav">
+          <span class="nav-group-label">Gestão</span>
+
+          <button
+            type="button"
+            class="nav-item active"
+            data-section="produtos"
+            aria-current="page"
+          >
+            <svg
+              class="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+              ></path>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+              <line x1="12" y1="22.08" x2="12" y2="12"></line>
+            </svg>
+            <span>Produtos</span>
+          </button>
+
+          <button type="button" class="nav-item" data-section="dispositivos">
+            <svg
+              class="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+              <path d="M16 3H8l-2 4h12l-2-4z"></path>
+              <line x1="6" y1="14" x2="10" y2="14"></line>
+              <circle cx="17" cy="14" r="1"></circle>
+            </svg>
+            <span>Dispositivos</span>
+          </button>
+
+          <span class="nav-group-label">Movimentação</span>
+
+          <button type="button" class="nav-item" data-section="entrada">
+            <svg
+              class="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="16"></line>
+              <line x1="8" y1="12" x2="16" y2="12"></line>
+            </svg>
+            <span>Entrada</span>
+          </button>
+
+          <button type="button" class="nav-item" data-section="historico">
+            <svg
+              class="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            <span>Histórico</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-user" title="Perfil do usuário autenticado">
+            <div
+              class="sidebar-user-avatar"
+              id="sidebar-user-avatar"
+              aria-hidden="true"
+            >
+              U
+            </div>
+            <div class="sidebar-user-info">
+              <span class="sidebar-user-name" id="sidebar-user-name"
+                >Usuário</span
+              >
+              <span
+                class="badge badge-role"
+                id="sidebar-user-role"
+                hidden
+              ></span>
+            </div>
+          </div>
+
+          <div class="sidebar-status">
+            <span class="status-dot"></span>
+            <span>Conectado à API v1</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Área Principal -->
+      <div class="app-main">
+        <!-- Barra Superior -->
+        <header class="topbar">
+          <div class="topbar-left">
+            <button
+              type="button"
+              id="menu-toggle-btn"
+              class="icon-btn menu-toggle-btn"
+              aria-label="Abrir menu"
+              aria-controls="sidebar"
+              aria-expanded="false"
+              title="Abrir menu"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+              </svg>
+            </button>
+            <div class="topbar-heading">
+              <h2 id="page-title" class="page-title">Produtos</h2>
+              <p id="page-subtitle" class="page-subtitle">
+                Cadastre e gerencie o catálogo de itens monitorados
+              </p>
+            </div>
+          </div>
+
+          <div class="topbar-right">
+            <button
+              type="button"
+              id="theme-toggle-btn"
+              class="btn btn-secondary btn-sm theme-toggle-btn"
+              data-theme-toggle
+              aria-label="Ativar modo escuro"
+              title="Ativar modo escuro"
+            >
+              <svg
+                class="btn-icon icon-moon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
+                ></path>
+              </svg>
+              <svg
+                class="btn-icon icon-sun"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                hidden
+              >
+                <circle cx="12" cy="12" r="5"></circle>
+                <line x1="12" y1="1" x2="12" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="23"></line>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                <line x1="1" y1="12" x2="3" y2="12"></line>
+                <line x1="21" y1="12" x2="23" y2="12"></line>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+              </svg>
+              <span class="theme-toggle-label">Modo escuro</span>
+            </button>
+
+            <button
+              type="button"
+              id="logout-btn"
+              class="btn btn-outline-danger btn-sm"
+            >
+              <svg
+                class="btn-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+              <span>Sair</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Conteúdo das Seções -->
+        <main class="content-area">
+          <!-- ================================================================
+             SEÇÃO 1: PRODUTOS
              ================================================================ -->
-        <section id="section-historico" class="app-section" aria-label="Histórico de Movimentações" hidden>
-          <!-- Cards de Resumo -->
-          <div class="stats-row">
-            <div class="stat-card">
-              <span class="stat-label">Total de Lançamentos</span>
-              <strong class="stat-value" id="stat-total">0</strong>
-            </div>
-            <div class="stat-card">
-              <span class="stat-label">Entradas</span>
-              <strong class="stat-value stat-value-teal" id="stat-entradas">0</strong>
-            </div>
-            <div class="stat-card">
-              <span class="stat-label">Saídas</span>
-              <strong class="stat-value stat-value-danger" id="stat-saidas">0</strong>
-            </div>
-            <div class="stat-card">
-              <span class="stat-label">Aguardando Pesagem</span>
-              <strong class="stat-value stat-value-amber" id="stat-pendentes">0</strong>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header card-header-wrap">
-              <div class="card-title-row">
-                <h3 class="card-title">Movimentações de Estoque</h3>
-                <span id="historico-count-badge" class="count-pill">0</span>
+          <section
+            id="section-produtos"
+            class="app-section"
+            aria-label="Produtos"
+          >
+            <!-- Card Formulário Produto -->
+            <div class="card" id="produto-form-card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title" id="produto-form-title">
+                    Cadastrar Novo Produto
+                  </h3>
+                  <p class="card-description" id="produto-form-desc">
+                    Informe os dados do item para disponibilizá-lo nos
+                    dispositivos.
+                  </p>
+                </div>
+                <span id="produto-edit-badge" class="badge badge-amber" hidden
+                  >Modo de edição</span
+                >
               </div>
 
-              <div class="card-toolbar">
-                <div class="filter-pills" role="group" aria-label="Filtrar movimentações por tipo">
-                  <button type="button" class="filter-pill active" data-filter="TODOS">Todos</button>
-                  <button type="button" class="filter-pill" data-filter="ENTRADA">Entrada</button>
-                  <button type="button" class="filter-pill" data-filter="SAIDA">Saída</button>
-                  <button type="button" class="filter-pill" data-filter="AJUSTE">Ajuste</button>
+              <form id="produto-form" class="card-body" novalidate>
+                <input type="hidden" id="produto-id" value="" />
+                <div class="form-grid form-grid-4">
+                  <div class="form-group col-span-2">
+                    <label for="produto-nome" class="form-label"
+                      >Nome do Produto <span class="required">*</span></label
+                    >
+                    <input
+                      type="text"
+                      id="produto-nome"
+                      name="nome"
+                      class="form-control"
+                      placeholder="Ex.: Parafuso Sextavado M8"
+                      required
+                    />
+                    <span
+                      class="field-error"
+                      id="produto-nome-error"
+                      role="alert"
+                    ></span>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="produto-marca" class="form-label"
+                      >Marca <span class="optional">(opcional)</span></label
+                    >
+                    <input
+                      type="text"
+                      id="produto-marca"
+                      name="marca"
+                      class="form-control"
+                      placeholder="Ex.: Ciser"
+                    />
+                  </div>
+
+                  <div class="form-group">
+                    <label for="produto-peso" class="form-label"
+                      >Peso <span class="required">*</span></label
+                    >
+                    <input
+                      type="number"
+                      id="produto-peso"
+                      name="peso"
+                      class="form-control"
+                      placeholder="Ex.: 250"
+                      step="any"
+                      min="0.0001"
+                      required
+                    />
+                    <span
+                      class="field-error"
+                      id="produto-peso-error"
+                      role="alert"
+                    ></span>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="produto-unidade" class="form-label"
+                      >Unidade de Medida <span class="required">*</span></label
+                    >
+                    <select
+                      id="produto-unidade"
+                      name="unidadeMedida"
+                      class="form-control"
+                      required
+                    >
+                      <option value="">Selecione...</option>
+                      <option value="G">G — Gramas</option>
+                      <option value="KG">KG — Quilogramas</option>
+                      <option value="ML">ML — Mililitros</option>
+                      <option value="L">L — Litros</option>
+                      <option value="UN">UN — Unidades</option>
+                      <option value="CX">CX — Caixas</option>
+                    </select>
+                    <span
+                      class="field-error"
+                      id="produto-unidade-error"
+                      role="alert"
+                    ></span>
+                  </div>
                 </div>
 
-                <button type="button" id="historico-refresh-btn" class="btn btn-secondary btn-sm">
-                  <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <div class="form-actions">
+                  <button
+                    type="submit"
+                    id="produto-submit-btn"
+                    class="btn btn-primary"
+                  >
+                    <span class="btn-label">Cadastrar Produto</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                  </button>
+                  <button
+                    type="button"
+                    id="produto-cancel-edit-btn"
+                    class="btn btn-secondary"
+                    hidden
+                  >
+                    Cancelar edição
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Card Listagem Produtos -->
+            <div class="card">
+              <div class="card-header card-header-wrap">
+                <div class="card-title-row">
+                  <h3 class="card-title">Produtos Cadastrados</h3>
+                  <span id="produtos-count-badge" class="count-pill">0</span>
+                </div>
+                <div class="card-toolbar">
+                  <div class="search-input-wrap">
+                    <svg
+                      class="search-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <circle cx="11" cy="11" r="8"></circle>
+                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input
+                      type="search"
+                      id="produtos-search"
+                      class="form-control form-control-sm"
+                      placeholder="Buscar por nome ou marca..."
+                      aria-label="Buscar produtos"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    id="produtos-refresh-btn"
+                    class="btn btn-secondary btn-sm"
+                  >
+                    <svg
+                      class="btn-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polyline points="23 4 23 10 17 10"></polyline>
+                      <polyline points="1 20 1 14 7 14"></polyline>
+                      <path
+                        d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+                      ></path>
+                    </svg>
+                    <span class="btn-label">Atualizar</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Nome</th>
+                      <th>Marca</th>
+                      <th class="text-right">Peso</th>
+                      <th>Unidade</th>
+                      <th>Criado Em</th>
+                      <th>Atualizado Em</th>
+                      <th class="text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody id="produtos-tbody">
+                    <tr>
+                      <td colspan="7" class="table-state">
+                        Carregando produtos...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================================================================
+             SEÇÃO 2: DISPOSITIVOS
+             ================================================================ -->
+          <section
+            id="section-dispositivos"
+            class="app-section"
+            aria-label="Dispositivos"
+            hidden
+          >
+            <!-- Card Cadastro de Dispositivo -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Cadastrar Novo Dispositivo</h3>
+                  <p class="card-description">
+                    Registre um dispositivo IoT (ESP32) informando seu endereço
+                    MAC e capacidade máxima.
+                  </p>
+                </div>
+              </div>
+
+              <form id="dispositivo-form" class="card-body" novalidate>
+                <div class="form-grid form-grid-3">
+                  <div class="form-group">
+                    <label for="dispositivo-identificador" class="form-label"
+                      >Identificador (MAC)
+                      <span class="required">*</span></label
+                    >
+                    <input
+                      type="text"
+                      id="dispositivo-identificador"
+                      name="identificador"
+                      class="form-control font-mono"
+                      placeholder="Ex.: AA:BB:CC:DD:EE:FF"
+                      required
+                    />
+                    <span
+                      class="field-error"
+                      id="dispositivo-identificador-error"
+                      role="alert"
+                    ></span>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="dispositivo-peso-maximo" class="form-label"
+                      >Peso Máximo <span class="required">*</span></label
+                    >
+                    <input
+                      type="number"
+                      id="dispositivo-peso-maximo"
+                      name="pesoMaximo"
+                      class="form-control"
+                      placeholder="Ex.: 5000"
+                      step="any"
+                      min="0.0001"
+                      required
+                    />
+                    <span
+                      class="field-error"
+                      id="dispositivo-peso-maximo-error"
+                      role="alert"
+                    ></span>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="dispositivo-status" class="form-label"
+                      >Status Inicial <span class="required">*</span></label
+                    >
+                    <select
+                      id="dispositivo-status"
+                      name="status"
+                      class="form-control"
+                      required
+                    >
+                      <option value="EXECUTANDO">EXECUTANDO</option>
+                      <option value="INTERROMPIDO">INTERROMPIDO</option>
+                      <option value="INDISPONIVEL">INDISPONIVEL</option>
+                    </select>
+                    <span
+                      class="field-error"
+                      id="dispositivo-status-error"
+                      role="alert"
+                    ></span>
+                  </div>
+                </div>
+
+                <div class="form-actions">
+                  <button
+                    type="submit"
+                    id="dispositivo-submit-btn"
+                    class="btn btn-primary"
+                  >
+                    <span class="btn-label">Cadastrar Dispositivo</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Listagem em Cards de Dispositivos -->
+            <div class="card">
+              <div class="card-header card-header-wrap">
+                <div class="card-title-row">
+                  <h3 class="card-title">Dispositivos Monitorados</h3>
+                  <span id="dispositivos-count-badge" class="count-pill"
+                    >0</span
+                  >
+                </div>
+                <div class="card-toolbar">
+                  <button
+                    type="button"
+                    id="dispositivos-refresh-btn"
+                    class="btn btn-secondary btn-sm"
+                  >
+                    <svg
+                      class="btn-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polyline points="23 4 23 10 17 10"></polyline>
+                      <polyline points="1 20 1 14 7 14"></polyline>
+                      <path
+                        d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+                      ></path>
+                    </svg>
+                    <span class="btn-label">Atualizar</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="card-body">
+                <div id="dispositivos-grid" class="devices-grid">
+                  <div class="empty-state">Carregando dispositivos...</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================================================================
+             SEÇÃO 3: NOVA ENTRADA DE ESTOQUE
+             ================================================================ -->
+          <section
+            id="section-entrada"
+            class="app-section"
+            aria-label="Entrada"
+            hidden
+          >
+            <div class="info-banner info-banner-amber">
+              <div class="info-banner-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="12" y1="16" x2="12" y2="12"></line>
+                  <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                </svg>
+              </div>
+              <div>
+                <strong>Fluxo de pesagem automática (ESP32):</strong>
+                Ao registrar uma nova entrada, o lançamento é criado com pesagem
+                pendente. Em seguida, posicione os itens no dispositivo
+                selecionado para que a pesagem seja concluída automaticamente.
+              </div>
+            </div>
+
+            <!-- Confirmação pós-envio -->
+            <div
+              id="entrada-success-banner"
+              class="info-banner info-banner-success"
+              hidden
+            >
+              <div class="info-banner-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+              </div>
+              <div class="info-banner-content">
+                <strong
+                  >Entrada registrada! Posicione os itens no dispositivo para
+                  concluir a pesagem.</strong
+                >
+                <button
+                  type="button"
+                  id="entrada-go-historico-btn"
+                  class="link-btn"
+                >
+                  Acompanhar no Histórico &rarr;
+                </button>
+              </div>
+            </div>
+
+            <div class="card card-narrow">
+              <div class="card-header card-header-wrap">
+                <div>
+                  <h3 class="card-title">Registrar Nova Entrada de Estoque</h3>
+                  <p class="card-description">
+                    Selecione o produto, o dispositivo de destino e a quantidade
+                    de itens.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  id="entrada-reload-options-btn"
+                  class="btn btn-secondary btn-sm"
+                >
+                  <svg
+                    class="btn-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
                     <polyline points="23 4 23 10 17 10"></polyline>
                     <polyline points="1 20 1 14 7 14"></polyline>
-                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                    <path
+                      d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+                    ></path>
                   </svg>
-                  <span class="btn-label">Atualizar histórico</span>
+                  <span class="btn-label">Recarregar listas</span>
                   <span class="btn-spinner" aria-hidden="true"></span>
                 </button>
               </div>
+
+              <form id="entrada-form" class="card-body" novalidate>
+                <div class="form-grid form-grid-2">
+                  <div class="form-group">
+                    <label for="entrada-produto" class="form-label"
+                      >Produto <span class="required">*</span></label
+                    >
+                    <select
+                      id="entrada-produto"
+                      name="produtoId"
+                      class="form-control"
+                      required
+                    >
+                      <option value="">Carregando produtos...</option>
+                    </select>
+                    <span
+                      class="field-error"
+                      id="entrada-produto-error"
+                      role="alert"
+                    ></span>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="entrada-dispositivo" class="form-label"
+                      >Dispositivo <span class="required">*</span></label
+                    >
+                    <select
+                      id="entrada-dispositivo"
+                      name="dispositivoId"
+                      class="form-control"
+                      required
+                    >
+                      <option value="">Carregando dispositivos...</option>
+                    </select>
+                    <span
+                      class="field-error"
+                      id="entrada-dispositivo-error"
+                      role="alert"
+                    ></span>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="entrada-quantidade" class="form-label"
+                      >Quantidade <span class="required">*</span></label
+                    >
+                    <input
+                      type="number"
+                      id="entrada-quantidade"
+                      name="quantidade"
+                      class="form-control"
+                      placeholder="Ex.: 10"
+                      min="1"
+                      step="1"
+                      required
+                    />
+                    <span
+                      class="field-error"
+                      id="entrada-quantidade-error"
+                      role="alert"
+                    ></span>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="entrada-nota-fiscal" class="form-label"
+                      >Nota Fiscal
+                      <span class="optional">(opcional)</span></label
+                    >
+                    <input
+                      type="text"
+                      id="entrada-nota-fiscal"
+                      name="notaFiscal"
+                      class="form-control"
+                      placeholder="Ex.: NF-e 001234"
+                    />
+                  </div>
+
+                  <div class="form-group col-span-2">
+                    <label for="entrada-observacao" class="form-label"
+                      >Observação
+                      <span class="optional">(opcional)</span></label
+                    >
+                    <textarea
+                      id="entrada-observacao"
+                      name="observacao"
+                      class="form-control"
+                      rows="3"
+                      placeholder="Ex.: Lote recebido do fornecedor principal"
+                    ></textarea>
+                  </div>
+                </div>
+
+                <div class="form-actions">
+                  <button
+                    type="submit"
+                    id="entrada-submit-btn"
+                    class="btn btn-primary btn-lg"
+                  >
+                    <span class="btn-label">Registrar Entrada</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                  </button>
+                  <button
+                    type="reset"
+                    id="entrada-reset-btn"
+                    class="btn btn-secondary"
+                  >
+                    Limpar campos
+                  </button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <!-- ================================================================
+             SEÇÃO 4: HISTÓRICO DE MOVIMENTAÇÕES
+             ================================================================ -->
+          <section
+            id="section-historico"
+            class="app-section"
+            aria-label="Histórico de Movimentações"
+            hidden
+          >
+            <!-- Cards de Resumo -->
+            <div class="stats-row">
+              <div class="stat-card">
+                <span class="stat-label">Total de Lançamentos</span>
+                <strong class="stat-value" id="stat-total">0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Entradas</span>
+                <strong class="stat-value stat-value-success" id="stat-entradas"
+                  >0</strong
+                >
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Saídas</span>
+                <strong class="stat-value stat-value-danger" id="stat-saidas"
+                  >0</strong
+                >
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Aguardando Pesagem</span>
+                <strong class="stat-value stat-value-amber" id="stat-pendentes"
+                  >0</strong
+                >
+              </div>
             </div>
 
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Produto</th>
-                    <th>Tipo</th>
-                    <th class="text-right">Quantidade</th>
-                    <th>Nota Fiscal</th>
-                    <th class="text-right">Peso Unitário</th>
-                    <th class="text-right">Peso Total</th>
-                    <th>Observação</th>
-                    <th>Data/Hora</th>
-                  </tr>
-                </thead>
-                <tbody id="historico-tbody">
-                  <tr>
-                    <td colspan="8" class="table-state">Carregando movimentações...</td>
-                  </tr>
-                </tbody>
-              </table>
+            <div class="card">
+              <div class="card-header card-header-wrap">
+                <div class="card-title-row">
+                  <h3 class="card-title">Movimentações de Estoque</h3>
+                  <span id="historico-count-badge" class="count-pill">0</span>
+                </div>
+
+                <div class="card-toolbar">
+                  <div
+                    class="filter-pills"
+                    role="group"
+                    aria-label="Filtrar movimentações por tipo"
+                  >
+                    <button
+                      type="button"
+                      class="filter-pill active"
+                      data-filter="TODOS"
+                    >
+                      Todos
+                    </button>
+                    <button
+                      type="button"
+                      class="filter-pill"
+                      data-filter="ENTRADA"
+                    >
+                      Entrada
+                    </button>
+                    <button
+                      type="button"
+                      class="filter-pill"
+                      data-filter="SAIDA"
+                    >
+                      Saída
+                    </button>
+                    <button
+                      type="button"
+                      class="filter-pill"
+                      data-filter="AJUSTE"
+                    >
+                      Ajuste
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    id="historico-refresh-btn"
+                    class="btn btn-secondary btn-sm"
+                  >
+                    <svg
+                      class="btn-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polyline points="23 4 23 10 17 10"></polyline>
+                      <polyline points="1 20 1 14 7 14"></polyline>
+                      <path
+                        d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+                      ></path>
+                    </svg>
+                    <span class="btn-label">Atualizar histórico</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Produto</th>
+                      <th>Tipo</th>
+                      <th class="text-right">Quantidade</th>
+                      <th>Nota Fiscal</th>
+                      <th class="text-right">Peso Unitário</th>
+                      <th class="text-right">Peso Total</th>
+                      <th>Observação</th>
+                      <th>Data/Hora</th>
+                    </tr>
+                  </thead>
+                  <tbody id="historico-tbody">
+                    <tr>
+                      <td colspan="8" class="table-state">
+                        Carregando movimentações...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
-        </section>
-      </main>
+          </section>
+
+          <!-- ================================================================
+             SEÇÃO 5: DADOS DA EMPRESA (SOMENTE VISUALIZAÇÃO)
+             ================================================================ -->
+          <section
+            id="section-empresa"
+            class="app-section"
+            aria-label="Dados da Empresa"
+            hidden
+          >
+            <div class="card company-hero-card">
+              <div class="company-hero">
+                <div class="company-hero-identity">
+                  <div class="company-hero-icon" aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M3 21h18"></path>
+                      <path d="M5 21V7l8-4v18"></path>
+                      <path d="M19 21V11l-6-4"></path>
+                      <path d="M9 9v.01"></path>
+                      <path d="M9 12v.01"></path>
+                      <path d="M9 15v.01"></path>
+                      <path d="M9 18v.01"></path>
+                    </svg>
+                  </div>
+                  <div class="company-hero-meta">
+                    <div class="company-hero-title-row">
+                      <h3 id="empresa-hero-name" class="company-hero-name">
+                        Dados da Empresa
+                      </h3>
+                      <span id="empresa-hero-status" hidden></span>
+                    </div>
+                    <p id="empresa-hero-subtitle" class="company-hero-subtitle">
+                      Informações cadastrais da empresa vinculada à sua conta
+                    </p>
+                  </div>
+                </div>
+
+                <div class="card-toolbar">
+                  <button
+                    type="button"
+                    id="empresa-refresh-btn"
+                    class="btn btn-secondary btn-sm"
+                  >
+                    <svg
+                      class="btn-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polyline points="23 4 23 10 17 10"></polyline>
+                      <polyline points="1 20 1 14 7 14"></polyline>
+                      <path
+                        d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+                      ></path>
+                    </svg>
+                    <span class="btn-label">Atualizar</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div id="empresa-content" class="company-content"></div>
+          </section>
+        </main>
+      </div>
     </div>
-  </div>
 
-  <script src="js/config.js"></script>
-  <script src="js/api.js"></script>
-  <script src="js/app.js"></script>
-</body>
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/app.js"></script>
+  </body>
 </html>

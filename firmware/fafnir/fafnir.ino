@@ -83,6 +83,7 @@ float peso = 0.0;
 // armazena os dados do produto e as variáveis de controle de monitoramento e auto-recuperação
 String produtoNome = "";
 String unidadeMedida = "";
+String notaFiscalAtual = "";
 float pesoUnitario = 0.0;
 float pesoAnterior = 0.0;
 String lancamentoPendenteId = "";
@@ -124,6 +125,7 @@ void checkProduto();
 void monitorScale();
 void handlePeso(float pesoAtual);
 int getAllLancamentos(String &lancamentoId, String &produtoIdEntrada, String &usuarioId, int &quantidadeEntrada, String &notaFiscal, String &observacao, bool tentarRenovar = true, bool logIgnorado = false);
+bool getUltimaNotaFiscal(bool tentarRenovar = true);
 bool updateLancamento(String lancamentoId, String usuarioId, int quantidadeEntrada, String notaFiscal, float pesoUnitarioEntrada, float pesoTotalEntrada, String observacao, bool tentarRenovar = true);
 bool saveLancamento(String tipo, int quantidadeLancamento, float pesoTotal, bool tentarRenovar = true);
 bool updateDispositivo(int novaQuantidade, float novoPeso, bool tentarRenovar = true);
@@ -227,6 +229,7 @@ void loop() {
         unidadeMedida = "";
         pesoUnitario = 0.0;
         lancamentoPendenteId = "";
+        notaFiscalAtual = "";
         tocarBipe(900, 180, 2, 100);
         setEstadoSinalizacao(MODO_ESPERA, true);
       } else {
@@ -921,6 +924,7 @@ void monitorScale() {
       unidadeMedida = "";
       pesoUnitario = 0.0;
       lancamentoPendenteId = "";
+      notaFiscalAtual = "";
       setEstadoSinalizacao(MODO_ESPERA, true);
       return;
     }
@@ -985,6 +989,7 @@ void handlePeso(float pesoAtual) {
         alertaEntradaPendente = false;
         alertaReenvioPendente = false;
         lancamentoPendenteId = "";
+        notaFiscalAtual = notaFiscal;
         quantidade += quantidadeEntrada;
         peso = pesoAtual;
 
@@ -1045,11 +1050,18 @@ void handlePeso(float pesoAtual) {
   }
 
   float pesoTotal = quantidadeLancamento * pesoUnitario;
+  
+  if (notaFiscalAtual.length() == 0) {
+    getUltimaNotaFiscal();
+  }
 
   Serial.println("\n=== SAÍDA DETECTADA ===");
   Serial.println("Produto: " + produtoNome + ".");
   Serial.println("Tipo: SAIDA.");
   Serial.println("Quantidade: " + String(quantidadeLancamento) + ".");
+  if (notaFiscalAtual.length() > 0) {
+    Serial.println("Nota fiscal: " + notaFiscalAtual + ".");
+  }
   Serial.print("Peso total: ");
   Serial.print(pesoTotal, 3);
   Serial.println(" kg.");
@@ -1069,6 +1081,7 @@ void handlePeso(float pesoAtual) {
         unidadeMedida = "";
         pesoUnitario = 0.0;
         lancamentoPendenteId = "";
+        notaFiscalAtual = "";
         tocarBipe(900, 180, 2, 100);
         setEstadoSinalizacao(MODO_ESPERA, true);
       } else {
@@ -1489,6 +1502,9 @@ bool saveLancamento(String tipo, int quantidadeLancamento, float pesoTotal, bool
   lancamentoJson["dispositivoId"] = dispositivoId;
   lancamentoJson["tipo"] = tipo;
   lancamentoJson["quantidade"] = quantidadeLancamento;
+  if (notaFiscalAtual.length() > 0) {
+    lancamentoJson["notaFiscal"] = notaFiscalAtual;
+  }
   lancamentoJson["pesoUnitario"] = serialized(String(pesoUnitario, 3));
   lancamentoJson["pesoTotal"] = serialized(String(pesoTotal, 3));
   lancamentoJson["observacao"] = "Lançamento automático via dispositivo IoT (" + identificador + ").";
@@ -1577,6 +1593,72 @@ bool updateDispositivo(int novaQuantidade, float novoPeso, bool tentarRenovar) {
 
   finalizarProgresso("Falhou.");
   registrarErroApi("atualizar dispositivo", responseCode, http);
+  http.end();
+  return false;
+}
+
+// busca a nota fiscal da última entrada do produto atual no dispositivo (fallback após reinício)
+bool getUltimaNotaFiscal(bool tentarRenovar) {
+  WiFiClientSecure client;
+  client.setInsecure();
+
+  HTTPClient http;
+  http.setConnectTimeout(60000);
+  http.setTimeout(60000);
+
+  String endpoint = "/lancamentos?dispositivoId=" + dispositivoId + "&tipo=ENTRADA&page=0&size=1&sort=criadoEm,DESC";
+  String url = BASE_URL + endpoint;
+
+  http.begin(client, url);
+  http.addHeader("X-API-VERSION", "v1");
+  http.addHeader("Authorization", "Bearer " + accessToken);
+
+  iniciarProgresso("GET " + endpoint);
+  int responseCode = http.GET();
+
+  if (responseCode == 401 && tentarRenovar) {
+    finalizarProgresso("Expirado.");
+    Serial.println("[ALERTA] Token expirado. Realizando nova autenticação.");
+    http.end();
+    if (login()) {
+      return getUltimaNotaFiscal(false);
+    }
+    return false;
+  }
+
+  if (responseCode == 200) {
+    String responseBody = http.getString();
+
+    JsonDocument filter;
+    filter["content"][0]["produtoId"] = true;
+    filter["content"][0]["notaFiscal"] = true;
+
+    JsonDocument responseJson;
+    DeserializationError error = deserializeJson(responseJson, responseBody, DeserializationOption::Filter(filter));
+
+    if (error) {
+      finalizarProgresso("Falhou.");
+      http.end();
+      return false;
+    }
+
+    finalizarProgresso("Consultado.");
+
+    JsonArray content = responseJson["content"].as<JsonArray>();
+    if (content.size() > 0) {
+      JsonObject lancamento = content[0];
+      String prodIdLanc = lerStringJson(lancamento["produtoId"]);
+      if (prodIdLanc.length() == 0 || prodIdLanc == produtoId) {
+        notaFiscalAtual = lerStringJson(lancamento["notaFiscal"]);
+      }
+    }
+
+    http.end();
+    return notaFiscalAtual.length() > 0;
+  }
+
+  finalizarProgresso("Falhou.");
+  registrarErroApi("buscar nota fiscal da entrada", responseCode, http);
   http.end();
   return false;
 }

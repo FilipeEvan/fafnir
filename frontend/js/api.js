@@ -113,6 +113,148 @@
     }
   }
 
+  const ROLE_LABELS = Object.freeze({
+    ADMINISTRADOR: 'Administrador',
+    ADMIN: 'Administrador',
+    EDITOR: 'Editor',
+    LEITOR: 'Leitor',
+  });
+
+  const ROLE_PRIORITY = ['ADMINISTRADOR', 'ADMIN', 'EDITOR', 'LEITOR'];
+
+  /**
+   * Normaliza e converte papel/role vindo da API ou JWT (removendo prefixos ROLE_ / SCOPE_)
+   * para rótulo amigável: Administrador, Editor ou Leitor.
+   */
+  function formatUserRole(rawRole) {
+    if (!rawRole) {
+      return '';
+    }
+
+    const tokens = [];
+
+    function collect(value) {
+      if (!value) {
+        return;
+      }
+      if (Array.isArray(value)) {
+        value.forEach(collect);
+        return;
+      }
+      if (typeof value === 'object') {
+        collect(value.papel || value.role || value.authority || value.name || value.nome);
+        return;
+      }
+      if (typeof value === 'string') {
+        value
+          .split(/[\s,;]+/)
+          .map(function (part) {
+            return part.trim();
+          })
+          .filter(Boolean)
+          .forEach(function (part) {
+            tokens.push(part);
+          });
+      }
+    }
+
+    collect(rawRole);
+
+    if (tokens.length === 0) {
+      return '';
+    }
+
+    const normalized = tokens
+      .map(function (token) {
+        return token
+          .toUpperCase()
+          .replace(/^(ROLE_|SCOPE_)+/i, '')
+          .trim();
+      })
+      .filter(Boolean);
+
+    for (let i = 0; i < ROLE_PRIORITY.length; i += 1) {
+      const key = ROLE_PRIORITY[i];
+      if (normalized.indexOf(key) !== -1) {
+        return ROLE_LABELS[key];
+      }
+    }
+
+    const genericScopes = ['OPENID', 'PROFILE', 'EMAIL', 'READ', 'WRITE'];
+    const custom = normalized.find(function (token) {
+      return genericScopes.indexOf(token) === -1;
+    });
+
+    if (!custom) {
+      return '';
+    }
+
+    return custom.charAt(0).toUpperCase() + custom.slice(1).toLowerCase();
+  }
+
+  /**
+   * Extrai o perfil de acesso de um payload JWT ou objeto de usuário da API.
+   */
+  function extractRoleFromSource(source) {
+    if (!source || typeof source !== 'object') {
+      return '';
+    }
+    const candidates = [
+      source.papel,
+      source.role,
+      source.roles,
+      source.authorities,
+      source.scope,
+    ];
+    for (let i = 0; i < candidates.length; i += 1) {
+      const label = formatUserRole(candidates[i]);
+      if (label) {
+        return label;
+      }
+    }
+    return '';
+  }
+
+  /**
+   * Extrai o identificador da empresa (empresaId) de um payload JWT ou objeto de usuário da API.
+   */
+  function extractEmpresaIdFromSource(source) {
+    if (!source || typeof source !== 'object') {
+      return null;
+    }
+
+    const directCandidates = [
+      source.empresaId,
+      source.empresa_id,
+      source.companyId,
+      source.tenantId,
+    ];
+
+    for (let i = 0; i < directCandidates.length; i += 1) {
+      const val = directCandidates[i];
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        return val;
+      }
+    }
+
+    if (source.empresa && typeof source.empresa === 'object') {
+      const nestedId =
+        source.empresa.id !== undefined && source.empresa.id !== null
+          ? source.empresa.id
+          : source.empresa.empresaId;
+      if (nestedId !== undefined && nestedId !== null && String(nestedId).trim() !== '') {
+        return nestedId;
+      }
+    } else if (
+      (typeof source.empresa === 'string' || typeof source.empresa === 'number') &&
+      String(source.empresa).trim() !== ''
+    ) {
+      return source.empresa;
+    }
+
+    return null;
+  }
+
   /**
    * Retorna os dados extraídos do JWT salvo no localStorage, ou null se ausente/inválido/expirado.
    */
@@ -137,18 +279,20 @@
 
     const email = payload.email || fallbackEmail || '';
     const displayName =
-      payload.nome ||
       payload.nomeCompleto ||
+      payload.nome ||
       payload.username ||
       email ||
       'Usuário';
+    const roleLabel = extractRoleFromSource(payload);
 
     return {
       token: token,
       usuarioId: payload.sub !== undefined && payload.sub !== null ? payload.sub : null,
-      empresaId: payload.empresaId !== undefined && payload.empresaId !== null ? payload.empresaId : null,
+      empresaId: extractEmpresaIdFromSource(payload),
       displayName: String(displayName),
       email: email ? String(email) : '',
+      roleLabel: roleLabel,
       exp: typeof payload.exp === 'number' ? payload.exp : null,
       payload: payload,
     };
@@ -452,6 +596,64 @@
     };
   }
 
+  async function obterUsuario(usuarioId) {
+    return request('/usuarios/' + encodeURIComponent(usuarioId), {
+      method: 'GET',
+    });
+  }
+
+  async function obterEmpresa(empresaId) {
+    return request('/empresas/' + encodeURIComponent(empresaId), {
+      method: 'GET',
+    });
+  }
+
+  /**
+   * Consulta GET /empresas/{empresaId} resolvendo o empresaId a partir do JWT
+   * ou, caso ausente no token, a partir de GET /usuarios/{usuarioId}.
+   */
+  async function obterEmpresaDoUsuario(knownEmpresaId) {
+    let resolvedEmpresaId =
+      knownEmpresaId !== undefined && knownEmpresaId !== null && String(knownEmpresaId).trim() !== ''
+        ? knownEmpresaId
+        : null;
+
+    if (resolvedEmpresaId === null) {
+      const session = getSessionUser();
+      if (!session) {
+        clearSession();
+        if (unauthorizedHandler) {
+          unauthorizedHandler('Sua sessão expirou. Faça login novamente.');
+        }
+        throw new ApiError('Sua sessão expirou. Faça login novamente.', 401, null, true, false, buildUrl('/empresas'));
+      }
+
+      resolvedEmpresaId = session.empresaId;
+
+      if (resolvedEmpresaId === null && session.usuarioId !== null && session.usuarioId !== undefined) {
+        const usuario = await obterUsuario(session.usuarioId);
+        resolvedEmpresaId = extractEmpresaIdFromSource(usuario);
+      }
+    }
+
+    if (resolvedEmpresaId === null || resolvedEmpresaId === undefined || String(resolvedEmpresaId).trim() === '') {
+      throw new ApiError(
+        'Não foi possível identificar a empresa vinculada à sua conta.',
+        400,
+        null,
+        false,
+        false,
+        buildUrl('/empresas')
+      );
+    }
+
+    const empresa = await obterEmpresa(resolvedEmpresaId);
+    return {
+      empresaId: resolvedEmpresaId,
+      empresa: empresa,
+    };
+  }
+
   async function listarProdutos(page, size) {
     const p = page !== undefined ? page : Config.DEFAULT_PAGE;
     const s = size !== undefined ? size : Config.DEFAULT_PAGE_SIZE;
@@ -515,7 +717,13 @@
     clearSession: clearSession,
     setUnauthorizedHandler: setUnauthorizedHandler,
     extractCollection: extractCollection,
+    formatUserRole: formatUserRole,
+    extractRoleFromSource: extractRoleFromSource,
+    extractEmpresaIdFromSource: extractEmpresaIdFromSource,
     login: login,
+    obterUsuario: obterUsuario,
+    obterEmpresa: obterEmpresa,
+    obterEmpresaDoUsuario: obterEmpresaDoUsuario,
     listarProdutos: listarProdutos,
     criarProduto: criarProduto,
     atualizarProduto: atualizarProduto,

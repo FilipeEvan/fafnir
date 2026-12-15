@@ -10,6 +10,7 @@
     STORAGE_KEYS: Object.freeze({
       TOKEN: 'fafnir_auth_token',
       USER_EMAIL: 'fafnir_user_email',
+      THEME: 'fafnir_theme',
     }),
     UNIDADES_MEDIDA: Object.freeze(['G', 'KG', 'ML', 'L', 'UN', 'CX']),
     DISPOSITIVO_STATUS: Object.freeze(['EXECUTANDO', 'INTERROMPIDO', 'INDISPONIVEL']),

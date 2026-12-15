@@ -4,36 +4,49 @@
   const Config = global.FafnirConfig;
   const API = global.FafnirAPI;
 
+  const MOBILE_BREAKPOINT = 960;
+
   const SECTION_META = {
     produtos: {
       title: 'Produtos',
       subtitle: 'Cadastre e gerencie o catálogo de itens monitorados',
     },
     dispositivos: {
-      title: 'Bases Inteligentes',
+      title: 'Dispositivos',
       subtitle: 'Acompanhe o status, capacidade e vínculos dos dispositivos IoT',
     },
     entrada: {
       title: 'Nova Entrada de Estoque',
-      subtitle: 'Registre entradas para pesagem automática na base inteligente',
+      subtitle: 'Registre entradas para pesagem automática no dispositivo',
     },
     historico: {
       title: 'Histórico de Movimentações',
       subtitle: 'Consulte entradas, saídas, ajustes e pesagens pendentes',
+    },
+    empresa: {
+      title: 'Dados da Empresa',
+      subtitle: 'Informações cadastrais da empresa vinculada à sua conta',
     },
   };
 
   const state = {
     user: null,
     activeSection: 'produtos',
+    sidebarOpen: true,
+    wasMobileViewport: false,
+    theme: 'light',
     produtos: [],
     dispositivos: [],
     lancamentos: [],
+    empresa: null,
     produtosSearch: '',
     editingProdutoId: null,
     historicoFilter: 'TODOS',
     pendingDeleteProduto: null,
   };
+
+  let dispositivosRequestSeq = 0;
+  let empresaRequestSeq = 0;
 
   const els = {};
 
@@ -167,6 +180,40 @@
     });
   }
 
+  function parseDecimalValue(value, defaultValue) {
+    const fallback = defaultValue !== undefined ? defaultValue : 0;
+    if (value === null || value === undefined) {
+      return fallback;
+    }
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? value : fallback;
+    }
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) {
+        return fallback;
+      }
+      const normalized =
+        trimmed.indexOf(',') !== -1 && trimmed.indexOf('.') === -1
+          ? trimmed.replace(',', '.')
+          : trimmed;
+      const parsed = Number(normalized);
+      return Number.isFinite(parsed) ? parsed : fallback;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+
+  function formatWeightKg(value) {
+    const num = parseDecimalValue(value, 0);
+    return (
+      new Intl.NumberFormat('pt-BR', {
+        minimumFractionDigits: 3,
+        maximumFractionDigits: 3,
+      }).format(num) + ' kg'
+    );
+  }
+
   function formatNumber(value, maxDecimals) {
     if (value === null || value === undefined || value === '') {
       return '—';
@@ -192,6 +239,131 @@
     return new Intl.NumberFormat('pt-BR', {
       maximumFractionDigits: 0,
     }).format(Math.trunc(num));
+  }
+
+  function formatDocumento(value) {
+    if (value === null || value === undefined) {
+      return '—';
+    }
+    const raw = String(value).trim();
+    if (!raw) {
+      return '—';
+    }
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length === 14) {
+      return (
+        digits.slice(0, 2) +
+        '.' +
+        digits.slice(2, 5) +
+        '.' +
+        digits.slice(5, 8) +
+        '/' +
+        digits.slice(8, 12) +
+        '-' +
+        digits.slice(12, 14)
+      );
+    }
+    if (digits.length === 11) {
+      return (
+        digits.slice(0, 3) +
+        '.' +
+        digits.slice(3, 6) +
+        '.' +
+        digits.slice(6, 9) +
+        '-' +
+        digits.slice(9, 11)
+      );
+    }
+    return raw;
+  }
+
+  function getDocumentoLabel(key, value) {
+    if (key === 'cnpj') {
+      return 'CNPJ';
+    }
+    if (key === 'cpf') {
+      return 'CPF';
+    }
+    if (value !== null && value !== undefined) {
+      const digits = String(value).replace(/\D/g, '');
+      if (digits.length === 14) {
+        return 'CNPJ';
+      }
+      if (digits.length === 11) {
+        return 'CPF';
+      }
+    }
+    return key === 'cpfCnpj' ? 'CPF / CNPJ' : 'Documento';
+  }
+
+  function formatCep(value) {
+    if (value === null || value === undefined) {
+      return '—';
+    }
+    const raw = String(value).trim();
+    if (!raw) {
+      return '—';
+    }
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length === 8) {
+      return digits.slice(0, 5) + '-' + digits.slice(5, 8);
+    }
+    return raw;
+  }
+
+  function formatPhoneBR(value) {
+    if (value === null || value === undefined) {
+      return '—';
+    }
+    const raw = String(value).trim();
+    if (!raw) {
+      return '—';
+    }
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length === 11) {
+      if (digits.indexOf('0800') === 0 || digits.indexOf('0300') === 0) {
+        return digits.slice(0, 4) + ' ' + digits.slice(4, 7) + ' ' + digits.slice(7, 11);
+      }
+      return '(' + digits.slice(0, 2) + ') ' + digits.slice(2, 7) + '-' + digits.slice(7, 11);
+    }
+    if (digits.length === 10) {
+      return '(' + digits.slice(0, 2) + ') ' + digits.slice(2, 6) + '-' + digits.slice(6, 10);
+    }
+    if (digits.length === 13 && digits.indexOf('55') === 0) {
+      return '+55 (' + digits.slice(2, 4) + ') ' + digits.slice(4, 9) + '-' + digits.slice(9, 13);
+    }
+    if (digits.length === 12 && digits.indexOf('55') === 0) {
+      return '+55 (' + digits.slice(2, 4) + ') ' + digits.slice(4, 8) + '-' + digits.slice(8, 12);
+    }
+    if (digits.length === 9) {
+      return digits.slice(0, 5) + '-' + digits.slice(5, 9);
+    }
+    if (digits.length === 8) {
+      return digits.slice(0, 4) + '-' + digits.slice(4, 8);
+    }
+    return raw;
+  }
+
+  function formatDateOnlyBR(value) {
+    if (typeof value !== 'string') {
+      return '—';
+    }
+    const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) {
+      return '—';
+    }
+    return match[3] + '/' + match[2] + '/' + match[1];
+  }
+
+  function isIsoDateTimeString(value) {
+    if (typeof value !== 'string') {
+      return false;
+    }
+    return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/i.test(value.trim());
+  }
+
+  function isPlainObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date);
   }
 
   function getInitials(name) {
@@ -418,10 +590,13 @@
     state.produtos = [];
     state.dispositivos = [];
     state.lancamentos = [];
+    state.empresa = null;
     state.produtosSearch = '';
     state.editingProdutoId = null;
     state.historicoFilter = 'TODOS';
     state.pendingDeleteProduto = null;
+    dispositivosRequestSeq += 1;
+    empresaRequestSeq += 1;
 
     if (els.produtosSearch) {
       els.produtosSearch.value = '';
@@ -431,9 +606,18 @@
         pill.classList.toggle('active', pill.dataset.filter === 'TODOS');
       });
     }
+    if (els.sidebarBrandBtn) {
+      els.sidebarBrandBtn.classList.remove('active');
+      els.sidebarBrandBtn.removeAttribute('aria-current');
+    }
+    if (els.empresaContent) {
+      els.empresaContent.innerHTML = '';
+      els.empresaContent.classList.remove('is-refreshing');
+    }
+    renderEmpresaHero(null);
     exitProdutoEditMode();
     closeConfirmModal();
-    closeMobileSidebar();
+    setSidebarOpen(false);
 
     if (els.entradaForm) {
       els.entradaForm.reset();
@@ -472,15 +656,86 @@
     showToast('Você saiu do sistema com segurança.', 'info', 'Sessão encerrada');
   }
 
+  function renderUserProfile() {
+    const user = state.user;
+    if (!user) {
+      return;
+    }
+
+    const displayName = user.displayName || user.email || 'Usuário';
+    if (els.sidebarUserName) {
+      els.sidebarUserName.textContent = displayName;
+      els.sidebarUserName.title = displayName;
+    }
+    if (els.sidebarUserAvatar) {
+      els.sidebarUserAvatar.textContent = getInitials(displayName);
+    }
+    if (els.sidebarUserRole) {
+      if (user.roleLabel) {
+        els.sidebarUserRole.textContent = user.roleLabel;
+        els.sidebarUserRole.hidden = false;
+      } else {
+        els.sidebarUserRole.textContent = '';
+        els.sidebarUserRole.hidden = true;
+      }
+    }
+  }
+
+  async function hydrateUserProfile(usuarioId) {
+    if (usuarioId === null || usuarioId === undefined || usuarioId === '') {
+      return;
+    }
+
+    try {
+      const profile = await API.obterUsuario(usuarioId);
+      if (!state.user || String(state.user.usuarioId) !== String(usuarioId)) {
+        return;
+      }
+
+      if (profile && typeof profile === 'object') {
+        const apiName = profile.nomeCompleto || profile.nome || '';
+        if (apiName && String(apiName).trim()) {
+          state.user.displayName = String(apiName).trim();
+        }
+        const apiRole = API.extractRoleFromSource(profile);
+        if (apiRole) {
+          state.user.roleLabel = apiRole;
+        }
+        const apiEmpresaId = API.extractEmpresaIdFromSource(profile);
+        const hasSessionEmpresaId =
+          state.user.empresaId !== null &&
+          state.user.empresaId !== undefined &&
+          String(state.user.empresaId).trim() !== '';
+        if (
+          !hasSessionEmpresaId &&
+          apiEmpresaId !== null &&
+          apiEmpresaId !== undefined &&
+          String(apiEmpresaId).trim() !== ''
+        ) {
+          state.user.empresaId = apiEmpresaId;
+        }
+        renderUserProfile();
+      }
+    } catch (err) {
+      if (err && err.isUnauthorized) {
+        return;
+      }
+      console.warn('[Fafnir] Não foi possível carregar GET /usuarios/' + usuarioId + '; usando dados do JWT:', err);
+    }
+  }
+
   function enterApp(user) {
-    state.user = user;
-    els.userDisplayName.textContent = user.displayName;
-    els.userAvatar.textContent = getInitials(user.displayName);
+    state.user = Object.assign({}, user);
+    renderUserProfile();
 
     els.loginView.hidden = true;
     els.appView.hidden = false;
 
+    state.wasMobileViewport = isMobileViewport();
+    setSidebarOpen(!state.wasMobileViewport);
+
     switchSection('produtos');
+    hydrateUserProfile(state.user.usuarioId);
   }
 
   async function handleLoginSubmit(event) {
@@ -566,20 +821,99 @@
   }
 
   /* ==========================================================================
-     Navegação SPA & Drawer Mobile
+     Tema Claro / Escuro (Dark Mode com persistência em localStorage)
      ========================================================================== */
 
-  function openMobileSidebar() {
-    els.sidebar.classList.add('is-open');
-    els.sidebarBackdrop.hidden = false;
+  function getSavedTheme() {
+    try {
+      const saved = global.localStorage.getItem(Config.STORAGE_KEYS.THEME);
+      return saved === 'dark' ? 'dark' : 'light';
+    } catch (_err) {
+      return 'light';
+    }
   }
 
-  function closeMobileSidebar() {
+  function applyTheme(theme, persist) {
+    const isDark = theme === 'dark';
+    state.theme = isDark ? 'dark' : 'light';
+
+    if (isDark) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+
+    if (persist) {
+      try {
+        global.localStorage.setItem(Config.STORAGE_KEYS.THEME, state.theme);
+      } catch (_err) {
+        // Ignora caso localStorage esteja restrito
+      }
+    }
+
+    if (els.themeToggleBtns) {
+      const actionLabel = isDark ? 'Ativar modo claro' : 'Ativar modo escuro';
+      const shortLabel = isDark ? 'Modo claro' : 'Modo escuro';
+
+      els.themeToggleBtns.forEach(function (btn) {
+        btn.setAttribute('aria-label', actionLabel);
+        btn.setAttribute('title', actionLabel);
+        btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+
+        const moonIcon = btn.querySelector('.icon-moon');
+        const sunIcon = btn.querySelector('.icon-sun');
+        const labelEl = btn.querySelector('.theme-toggle-label');
+        if (moonIcon) moonIcon.hidden = isDark;
+        if (sunIcon) sunIcon.hidden = !isDark;
+        if (labelEl) labelEl.textContent = shortLabel;
+      });
+    }
+  }
+
+  function toggleTheme() {
+    applyTheme(state.theme === 'dark' ? 'light' : 'dark', true);
+  }
+
+  /* ==========================================================================
+     Navegação SPA & Menu Lateral Retrátil (Desktop e Mobile)
+     ========================================================================== */
+
+  function isMobileViewport() {
+    return global.innerWidth <= MOBILE_BREAKPOINT;
+  }
+
+  function setSidebarOpen(isOpen) {
+    const open = Boolean(isOpen);
+    state.sidebarOpen = open;
+
+    if (els.appView) {
+      els.appView.classList.toggle('sidebar-open', open);
+    }
     if (els.sidebar) {
-      els.sidebar.classList.remove('is-open');
+      els.sidebar.setAttribute('aria-hidden', open ? 'false' : 'true');
+    }
+    if (els.menuToggleBtn) {
+      els.menuToggleBtn.hidden = open;
+      els.menuToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    if (els.sidebarCloseBtn) {
+      els.sidebarCloseBtn.hidden = !open;
     }
     if (els.sidebarBackdrop) {
-      els.sidebarBackdrop.hidden = true;
+      els.sidebarBackdrop.hidden = !(open && isMobileViewport());
+    }
+  }
+
+  function handleViewportResize() {
+    if (!els.appView || els.appView.hidden) {
+      return;
+    }
+    const mobileNow = isMobileViewport();
+    if (mobileNow !== state.wasMobileViewport) {
+      state.wasMobileViewport = mobileNow;
+      setSidebarOpen(!mobileNow);
+    } else if (els.sidebarBackdrop) {
+      els.sidebarBackdrop.hidden = !(state.sidebarOpen && mobileNow);
     }
   }
 
@@ -600,13 +934,25 @@
       }
     });
 
+    if (els.sidebarBrandBtn) {
+      const isEmpresaActive = sectionKey === 'empresa';
+      els.sidebarBrandBtn.classList.toggle('active', isEmpresaActive);
+      if (isEmpresaActive) {
+        els.sidebarBrandBtn.setAttribute('aria-current', 'page');
+      } else {
+        els.sidebarBrandBtn.removeAttribute('aria-current');
+      }
+    }
+
     Object.keys(els.sections).forEach(function (key) {
       els.sections[key].hidden = key !== sectionKey;
     });
 
     els.pageTitle.textContent = SECTION_META[sectionKey].title;
     els.pageSubtitle.textContent = SECTION_META[sectionKey].subtitle;
-    closeMobileSidebar();
+    if (isMobileViewport()) {
+      setSidebarOpen(false);
+    }
 
     if (sectionKey === 'produtos') {
       loadProdutos();
@@ -616,6 +962,8 @@
       loadEntradaOptions();
     } else if (sectionKey === 'historico') {
       loadHistorico();
+    } else if (sectionKey === 'empresa') {
+      loadEmpresa();
     }
   }
 
@@ -748,7 +1096,7 @@
       els.produtoFormTitle.textContent = 'Cadastrar Novo Produto';
     }
     if (els.produtoFormDesc) {
-      els.produtoFormDesc.textContent = 'Informe os dados do item para disponibilizá-lo nas bases inteligentes.';
+      els.produtoFormDesc.textContent = 'Informe os dados do item para disponibilizá-lo nos dispositivos.';
     }
     if (els.produtoSubmitBtn) {
       delete els.produtoSubmitBtn.dataset.originalLabel;
@@ -875,28 +1223,44 @@
   }
 
   /* ==========================================================================
-     SEÇÃO 2: BASES INTELIGENTES (DISPOSITIVOS)
+     SEÇÃO 2: DISPOSITIVOS
      ========================================================================== */
 
   async function loadDispositivos(triggerBtn) {
+    const requestId = ++dispositivosRequestSeq;
+
     if (triggerBtn) {
       setButtonLoading(triggerBtn, true, 'Atualizando...');
     } else if (state.dispositivos.length === 0) {
-      els.dispositivosGrid.innerHTML = '<div class="empty-state">Carregando bases inteligentes...</div>';
+      els.dispositivosGrid.innerHTML = '<div class="empty-state">Carregando dispositivos...</div>';
     }
 
     try {
-      const results = await Promise.all([
-        API.listarDispositivos(Config.DEFAULT_PAGE, Config.DEFAULT_PAGE_SIZE),
-        API.listarProdutos(Config.DEFAULT_PAGE, Config.DEFAULT_PAGE_SIZE),
-      ]);
-      state.dispositivos = results[0];
-      state.produtos = sortByCriadoEmDesc(results[1]);
+      const dispositivosPromise = API.listarDispositivos(Config.DEFAULT_PAGE, Config.DEFAULT_PAGE_SIZE);
+      const produtosPromise = API.listarProdutos(Config.DEFAULT_PAGE, Config.DEFAULT_PAGE_SIZE).catch(function (prodErr) {
+        if (prodErr && prodErr.isUnauthorized) {
+          throw prodErr;
+        }
+        return null;
+      });
+
+      const results = await Promise.all([dispositivosPromise, produtosPromise]);
+      if (requestId !== dispositivosRequestSeq) {
+        return;
+      }
+
+      state.dispositivos = Array.isArray(results[0]) ? results[0] : [];
+      if (Array.isArray(results[1])) {
+        state.produtos = sortByCriadoEmDesc(results[1]);
+      }
       renderDispositivosGrid();
     } catch (err) {
-      handleApiError(err, 'Não foi possível carregar as bases inteligentes.');
+      if (requestId !== dispositivosRequestSeq) {
+        return;
+      }
+      handleApiError(err, 'Não foi possível carregar os dispositivos.');
       if (state.dispositivos.length === 0) {
-        els.dispositivosGrid.innerHTML = '<div class="empty-state">Não foi possível carregar as bases inteligentes.</div>';
+        els.dispositivosGrid.innerHTML = '<div class="empty-state">Não foi possível carregar os dispositivos.</div>';
       }
     } finally {
       if (triggerBtn) {
@@ -925,7 +1289,7 @@
     els.dispositivosCountBadge.textContent = String(state.dispositivos.length);
 
     if (state.dispositivos.length === 0) {
-      els.dispositivosGrid.innerHTML = '<div class="empty-state">Nenhuma base inteligente cadastrada até o momento.</div>';
+      els.dispositivosGrid.innerHTML = '<div class="empty-state">Nenhum dispositivo cadastrado até o momento.</div>';
       return;
     }
 
@@ -941,24 +1305,22 @@
             ? dispositivo.quantidadeAtual
             : dispositivo.quantidade;
         const quantidadeAtual = formatInteger(qtdRaw);
-        const pesoAtualNum =
-          dispositivo.pesoAtual !== undefined && dispositivo.pesoAtual !== null ? Number(dispositivo.pesoAtual) : null;
-        const pesoMaximoNum =
-          dispositivo.pesoMaximo !== undefined && dispositivo.pesoMaximo !== null ? Number(dispositivo.pesoMaximo) : null;
+        const pesoAtualRaw = dispositivo.peso ?? dispositivo.pesoAtual ?? 0;
+        const pesoMaximoRaw = dispositivo.pesoMaximo ?? 0;
 
-        const pesoAtualFmt = formatNumber(pesoAtualNum);
-        const pesoMaximoFmt = formatNumber(pesoMaximoNum);
+        const pesoAtualNum = parseDecimalValue(pesoAtualRaw, 0);
+        const pesoMaximoNum = parseDecimalValue(pesoMaximoRaw, 0);
+
+        const pesoAtualFmt = formatWeightKg(pesoAtualNum);
+        const pesoMaximoFmt = formatWeightKg(pesoMaximoNum);
 
         let ratio = 0;
-        if (pesoAtualNum !== null && pesoMaximoNum !== null && pesoMaximoNum > 0 && !Number.isNaN(pesoAtualNum)) {
+        if (pesoMaximoNum > 0) {
           ratio = (pesoAtualNum / pesoMaximoNum) * 100;
         }
         const barWidth = Math.max(0, Math.min(100, ratio));
         const barClass = ratio > 100 ? 'is-overload' : ratio >= 80 ? 'is-high' : '';
-        const pctLabel =
-          pesoAtualNum !== null && pesoMaximoNum !== null && pesoMaximoNum > 0
-            ? Math.round(ratio) + '%'
-            : '—';
+        const pctLabel = pesoMaximoNum > 0 ? Math.round(ratio) + '%' : '—';
 
         const produtoHtml = produtoNome
           ? '<span class="device-product-name">' + escapeHtml(produtoNome) + '</span>'
@@ -1062,7 +1424,7 @@
     try {
       await API.criarDispositivo(payload);
       els.dispositivoForm.reset();
-      showToast('Base inteligente "' + identificador + '" cadastrada com sucesso!', 'success');
+      showToast('Dispositivo "' + identificador + '" cadastrado com sucesso!', 'success');
       await loadDispositivos();
     } catch (err) {
       handleApiError(err, 'Não foi possível cadastrar o dispositivo.');
@@ -1092,7 +1454,7 @@
       state.dispositivos = results[1];
       populateEntradaSelects(prevProduto, prevDispositivo);
     } catch (err) {
-      handleApiError(err, 'Não foi possível carregar produtos e bases inteligentes.');
+      handleApiError(err, 'Não foi possível carregar produtos e dispositivos.');
     } finally {
       if (triggerBtn) {
         setButtonLoading(triggerBtn, false);
@@ -1123,9 +1485,9 @@
 
     // Select de Dispositivos (mostrando identificador e status)
     if (state.dispositivos.length === 0) {
-      els.entradaDispositivo.innerHTML = '<option value="">Nenhuma base inteligente cadastrada</option>';
+      els.entradaDispositivo.innerHTML = '<option value="">Nenhum dispositivo cadastrado</option>';
     } else {
-      const dispOptions = ['<option value="">Selecione uma base inteligente...</option>'];
+      const dispOptions = ['<option value="">Selecione um dispositivo...</option>'];
       state.dispositivos.forEach(function (dispositivo) {
         const label =
           (dispositivo.identificador || 'Sem identificador') +
@@ -1166,7 +1528,7 @@
     }
 
     if (!dispositivoVal) {
-      setFieldError(els.entradaDispositivo, els.entradaDispositivoError, 'Selecione uma base inteligente.');
+      setFieldError(els.entradaDispositivo, els.entradaDispositivoError, 'Selecione um dispositivo.');
       valid = false;
     }
 
@@ -1218,7 +1580,7 @@
       clearFormErrors(els.entradaForm);
       els.entradaSuccessBanner.hidden = false;
       showToast(
-        'Entrada registrada! Posicione os itens na base inteligente para concluir a pesagem.',
+        'Entrada registrada! Posicione os itens no dispositivo para concluir a pesagem.',
         'success',
         'Entrada registrada',
         7000
@@ -1387,6 +1749,945 @@
   }
 
   /* ==========================================================================
+     SEÇÃO 5: DADOS DA EMPRESA (SOMENTE VISUALIZAÇÃO)
+     ========================================================================== */
+
+  const EMPRESA_FIELD_LABELS = Object.freeze({
+    id: 'ID da Empresa',
+    razaoSocial: 'Razão Social',
+    nomeFantasia: 'Nome Fantasia',
+    nome: 'Nome',
+    documento: 'Documento',
+    cnpj: 'CNPJ',
+    cpf: 'CPF',
+    cpfCnpj: 'CPF / CNPJ',
+    inscricaoEstadual: 'Inscrição Estadual',
+    ie: 'Inscrição Estadual',
+    inscricaoMunicipal: 'Inscrição Municipal',
+    im: 'Inscrição Municipal',
+    cnae: 'CNAE',
+    regimeTributario: 'Regime Tributário',
+    porte: 'Porte',
+    naturezaJuridica: 'Natureza Jurídica',
+    segmento: 'Segmento',
+    ramoAtividade: 'Ramo de Atividade',
+    descricao: 'Descrição',
+    observacao: 'Observação',
+    observacoes: 'Observações',
+    email: 'E-mail',
+    telefone: 'Telefone',
+    celular: 'Celular',
+    whatsapp: 'WhatsApp',
+    site: 'Site',
+    website: 'Site',
+    responsavel: 'Responsável',
+    contato: 'Contato',
+    status: 'Status',
+    situacao: 'Situação',
+    ativo: 'Ativo',
+    ativa: 'Ativa',
+    criadoEm: 'Criado em',
+    dataCriacao: 'Criado em',
+    createdAt: 'Criado em',
+    atualizadoEm: 'Atualizado em',
+    dataAtualizacao: 'Atualizado em',
+    updatedAt: 'Atualizado em',
+    excluidoEm: 'Excluído em',
+    deletadoEm: 'Excluído em',
+    deletedAt: 'Excluído em',
+    dataAbertura: 'Data de Abertura',
+    dataFundacao: 'Data de Fundação',
+    endereco: 'Endereço',
+    cep: 'CEP',
+    logradouro: 'Logradouro',
+    rua: 'Rua',
+    numero: 'Número',
+    complemento: 'Complemento',
+    bairro: 'Bairro',
+    cidade: 'Cidade',
+    municipio: 'Município',
+    estado: 'Estado',
+    uf: 'UF',
+    pais: 'País',
+    referencia: 'Ponto de Referência',
+    pontoReferencia: 'Ponto de Referência',
+    codigoIbge: 'Código IBGE',
+  });
+
+  const EMPRESA_CADASTRAIS_KEYS = [
+    'razaoSocial',
+    'nomeFantasia',
+    'nome',
+    'documento',
+    'cnpj',
+    'cpf',
+    'cpfCnpj',
+    'inscricaoEstadual',
+    'ie',
+    'inscricaoMunicipal',
+    'im',
+    'status',
+    'situacao',
+    'ativo',
+    'ativa',
+    'segmento',
+    'ramoAtividade',
+    'cnae',
+    'porte',
+    'regimeTributario',
+    'naturezaJuridica',
+    'descricao',
+    'observacao',
+    'observacoes',
+    'id',
+  ];
+
+  const EMPRESA_CONTATO_KEYS = [
+    'email',
+    'telefone',
+    'celular',
+    'whatsapp',
+    'site',
+    'website',
+    'responsavel',
+    'contato',
+  ];
+
+  const EMPRESA_ENDERECO_KEYS = [
+    'cep',
+    'logradouro',
+    'rua',
+    'numero',
+    'complemento',
+    'bairro',
+    'cidade',
+    'municipio',
+    'estado',
+    'uf',
+    'pais',
+    'referencia',
+    'pontoReferencia',
+    'codigoIbge',
+  ];
+
+  const EMPRESA_AUDITORIA_KEYS = [
+    'criadoEm',
+    'dataCriacao',
+    'createdAt',
+    'atualizadoEm',
+    'dataAtualizacao',
+    'updatedAt',
+    'excluidoEm',
+    'deletadoEm',
+    'deletedAt',
+    'dataAbertura',
+    'dataFundacao',
+  ];
+
+  const EMPRESA_DATE_KEYS = new Set(EMPRESA_AUDITORIA_KEYS);
+
+  const EMPRESA_ACRONYMS = Object.freeze({
+    id: 'ID',
+    cnpj: 'CNPJ',
+    cpf: 'CPF',
+    cep: 'CEP',
+    uf: 'UF',
+    ie: 'IE',
+    im: 'IM',
+    cnae: 'CNAE',
+    ibge: 'IBGE',
+    url: 'URL',
+    api: 'API',
+    iot: 'IoT',
+    mac: 'MAC',
+    sku: 'SKU',
+  });
+
+  const EMPRESA_LOWER_WORDS = Object.freeze({
+    de: true,
+    da: true,
+    do: true,
+    das: true,
+    dos: true,
+    em: true,
+    e: true,
+    ou: true,
+    para: true,
+    com: true,
+    por: true,
+  });
+
+  function humanizeFieldKey(key, isRoot) {
+    const rawKey = String(key || '').trim();
+    if (!rawKey) {
+      return 'Campo';
+    }
+    if (rawKey === 'id' && !isRoot) {
+      return 'ID';
+    }
+    if (Object.prototype.hasOwnProperty.call(EMPRESA_FIELD_LABELS, rawKey)) {
+      return EMPRESA_FIELD_LABELS[rawKey];
+    }
+
+    const spaced = rawKey
+      .replace(/[_-]+/g, ' ')
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return spaced
+      .split(' ')
+      .map(function (word, idx) {
+        const lower = word.toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(EMPRESA_ACRONYMS, lower)) {
+          return EMPRESA_ACRONYMS[lower];
+        }
+        if (idx > 0 && EMPRESA_LOWER_WORDS[lower]) {
+          return lower;
+        }
+        return lower.charAt(0).toUpperCase() + lower.slice(1);
+      })
+      .join(' ');
+  }
+
+  function getEmpresaStatusBadgeHtml(key, value) {
+    if (key === 'ativo' || key === 'ativa') {
+      const isTruthy = value === true || String(value).trim().toLowerCase() === 'true';
+      const isFalsy = value === false || String(value).trim().toLowerCase() === 'false';
+      if (isTruthy) {
+        return '<span class="badge badge-success"><span class="badge-dot"></span>Ativo</span>';
+      }
+      if (isFalsy) {
+        return '<span class="badge badge-danger"><span class="badge-dot"></span>Inativo</span>';
+      }
+      return '';
+    }
+
+    if (key === 'status' || key === 'situacao') {
+      const raw = String(value || '').trim();
+      if (!raw) {
+        return '';
+      }
+      const upper = raw.toUpperCase();
+      if (
+        upper === 'ATIVO' ||
+        upper === 'ATIVA' ||
+        upper === 'ACTIVE' ||
+        upper === 'REGULAR' ||
+        upper === 'HABILITADO' ||
+        upper === 'HABILITADA'
+      ) {
+        return '<span class="badge badge-success"><span class="badge-dot"></span>' + escapeHtml(raw) + '</span>';
+      }
+      if (
+        upper === 'INATIVO' ||
+        upper === 'INATIVA' ||
+        upper === 'INACTIVE' ||
+        upper === 'BLOQUEADO' ||
+        upper === 'BLOQUEADA' ||
+        upper === 'CANCELADO' ||
+        upper === 'CANCELADA' ||
+        upper === 'SUSPENSO' ||
+        upper === 'SUSPENSA'
+      ) {
+        return '<span class="badge badge-danger"><span class="badge-dot"></span>' + escapeHtml(raw) + '</span>';
+      }
+      if (upper === 'PENDENTE' || upper === 'PENDING' || upper === 'EM_ANALISE' || upper === 'EM ANÁLISE') {
+        return '<span class="badge badge-amber"><span class="badge-dot"></span>' + escapeHtml(raw) + '</span>';
+      }
+    }
+
+    return '';
+  }
+
+  function formatEmpresaPrimitiveText(key, value) {
+    if (value === null || value === undefined) {
+      return { text: '—', isEmpty: true, isMono: false, isTabular: false };
+    }
+
+    if (typeof value === 'string' && value.trim() === '') {
+      return { text: '—', isEmpty: true, isMono: false, isTabular: false };
+    }
+
+    const lowerKey = String(key || '').toLowerCase();
+
+    if (
+      lowerKey === 'documento' ||
+      lowerKey === 'cnpj' ||
+      lowerKey === 'cpf' ||
+      lowerKey === 'cpfcnpj' ||
+      lowerKey === 'cpf_cnpj' ||
+      lowerKey.indexOf('cnpj') !== -1 ||
+      lowerKey.indexOf('cpf') !== -1
+    ) {
+      const formattedDoc = formatDocumento(value);
+      return { text: formattedDoc, isEmpty: formattedDoc === '—', isMono: false, isTabular: true };
+    }
+
+    if (lowerKey === 'cep' || lowerKey.indexOf('cep') !== -1) {
+      const formattedCep = formatCep(value);
+      return { text: formattedCep, isEmpty: formattedCep === '—', isMono: false, isTabular: true };
+    }
+
+    if (
+      lowerKey === 'telefone' ||
+      lowerKey === 'celular' ||
+      lowerKey === 'whatsapp' ||
+      lowerKey === 'fone' ||
+      lowerKey === 'phone' ||
+      lowerKey.indexOf('telefone') !== -1 ||
+      lowerKey.indexOf('celular') !== -1 ||
+      lowerKey.indexOf('whatsapp') !== -1
+    ) {
+      const formattedPhone = formatPhoneBR(value);
+      return { text: formattedPhone, isEmpty: formattedPhone === '—', isMono: false, isTabular: true };
+    }
+
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+      return { text: formatDateOnlyBR(value), isEmpty: false, isMono: false, isTabular: true };
+    }
+
+    const looksLikeDateKey =
+      EMPRESA_DATE_KEYS.has(key) ||
+      /(Em|At|Date)$/i.test(String(key || '')) ||
+      /^data[A-Z_]/.test(String(key || ''));
+
+    if (isIsoDateTimeString(value) || (looksLikeDateKey && parseUtcDate(value))) {
+      const formattedDate = formatDateTimeBR(value);
+      if (formattedDate !== '—') {
+        return { text: formattedDate, isEmpty: false, isMono: false, isTabular: true };
+      }
+    }
+
+    if (typeof value === 'boolean') {
+      return { text: value ? 'Sim' : 'Não', isEmpty: false, isMono: false, isTabular: false };
+    }
+
+    if (lowerKey === 'id' || lowerKey.endsWith('id') || lowerKey.indexOf('uuid') !== -1) {
+      return { text: String(value).trim(), isEmpty: false, isMono: true, isTabular: false };
+    }
+
+    if (
+      lowerKey === 'numero' ||
+      lowerKey === 'inscricaoestadual' ||
+      lowerKey === 'inscricaomunicipal' ||
+      lowerKey === 'ie' ||
+      lowerKey === 'im' ||
+      lowerKey === 'cnae' ||
+      lowerKey === 'codigoibge'
+    ) {
+      return { text: String(value).trim(), isEmpty: false, isMono: false, isTabular: true };
+    }
+
+    if (typeof value === 'number') {
+      return { text: formatNumber(value), isEmpty: false, isMono: false, isTabular: true };
+    }
+
+    return { text: String(value).trim(), isEmpty: false, isMono: false, isTabular: false };
+  }
+
+  function formatEmpresaFieldValue(key, value) {
+    if (value === null || value === undefined) {
+      return { html: '—', isEmpty: true, isMono: false, isTabular: false, isWide: false };
+    }
+
+    if (typeof value === 'string' && value.trim() === '') {
+      return { html: '—', isEmpty: true, isMono: false, isTabular: false, isWide: false };
+    }
+
+    if (Array.isArray(value)) {
+      if (value.length === 0) {
+        return { html: '—', isEmpty: true, isMono: false, isTabular: false, isWide: false };
+      }
+
+      const allPrimitive = value.every(function (entry) {
+        return entry === null || entry === undefined || (typeof entry !== 'object');
+      });
+
+      if (allPrimitive) {
+        const chipsHtml = value
+          .map(function (entry) {
+            const fmt = formatEmpresaPrimitiveText(key, entry);
+            return '<span class="company-chip">' + escapeHtml(fmt.text) + '</span>';
+          })
+          .join('');
+        return {
+          html: '<div class="company-chips">' + chipsHtml + '</div>',
+          isEmpty: false,
+          isMono: false,
+          isTabular: false,
+          isWide: value.length > 2,
+        };
+      }
+
+      const listHtml = value
+        .map(function (entry) {
+          if (!isPlainObject(entry)) {
+            return '<div class="company-nested-item">' + escapeHtml(String(entry)) + '</div>';
+          }
+          const subPairs = Object.keys(entry)
+            .map(function (subKey) {
+              const subFmt = formatEmpresaPrimitiveText(subKey, entry[subKey]);
+              return (
+                '<span class="company-nested-kv">' +
+                '<span class="company-nested-k">' +
+                escapeHtml(humanizeFieldKey(subKey, false)) +
+                ':</span> ' +
+                escapeHtml(subFmt.text) +
+                '</span>'
+              );
+            })
+            .join(' &middot; ');
+          return '<div class="company-nested-item">' + (subPairs || '—') + '</div>';
+        })
+        .join('');
+
+      return {
+        html: '<div class="company-nested-list">' + listHtml + '</div>',
+        isEmpty: false,
+        isMono: false,
+        isTabular: false,
+        isWide: true,
+      };
+    }
+
+    if (isPlainObject(value)) {
+      const keys = Object.keys(value);
+      if (keys.length === 0) {
+        return { html: '—', isEmpty: true, isMono: false, isTabular: false, isWide: false };
+      }
+      const pairs = keys
+        .map(function (subKey) {
+          const subFmt = formatEmpresaPrimitiveText(subKey, value[subKey]);
+          return (
+            '<div class="company-nested-item">' +
+            '<span class="company-nested-k">' +
+            escapeHtml(humanizeFieldKey(subKey, false)) +
+            ':</span> ' +
+            escapeHtml(subFmt.text) +
+            '</div>'
+          );
+        })
+        .join('');
+      return {
+        html: '<div class="company-nested-list">' + pairs + '</div>',
+        isEmpty: false,
+        isMono: false,
+        isTabular: false,
+        isWide: true,
+      };
+    }
+
+    const badgeHtml = getEmpresaStatusBadgeHtml(key, value);
+    if (badgeHtml) {
+      return { html: badgeHtml, isEmpty: false, isMono: false, isTabular: false, isWide: false };
+    }
+
+    const formatted = formatEmpresaPrimitiveText(key, value);
+    const isWide =
+      (formatted.isMono && formatted.text.length >= 28) ||
+      (!formatted.isEmpty && formatted.text.length > 52);
+
+    return {
+      html: escapeHtml(formatted.text),
+      isEmpty: formatted.isEmpty,
+      isMono: formatted.isMono,
+      isTabular: formatted.isTabular,
+      isWide: isWide,
+    };
+  }
+
+  function flattenNestedObjectItems(obj, prefixLabel, depth) {
+    const level = depth || 0;
+    const items = [];
+    const keys = Object.keys(obj || {});
+
+    keys.forEach(function (subKey) {
+      const val = obj[subKey];
+      const baseLabel = humanizeFieldKey(subKey, false);
+      const fullLabel = prefixLabel ? prefixLabel + ' — ' + baseLabel : baseLabel;
+
+      if (isPlainObject(val) && Object.keys(val).length > 0 && level < 3) {
+        const nested = flattenNestedObjectItems(val, fullLabel, level + 1);
+        nested.forEach(function (item) {
+          items.push(item);
+        });
+      } else {
+        items.push({
+          key: subKey,
+          label: fullLabel,
+          value: val,
+        });
+      }
+    });
+
+    return items;
+  }
+
+  function getEmpresaSectionIconSvg(type) {
+    if (type === 'contact') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>';
+    }
+    if (type === 'address') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
+    }
+    if (type === 'audit') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
+    }
+    if (type === 'extra') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"></path><path d="M5 21V7l8-4v18"></path><path d="M19 21V11l-6-4"></path><path d="M9 9v.01"></path><path d="M9 12v.01"></path><path d="M9 15v.01"></path><path d="M9 18v.01"></path></svg>';
+  }
+
+  function renderEmpresaHero(empresa) {
+    if (!els.empresaHeroName || !els.empresaHeroSubtitle || !els.empresaHeroStatus) {
+      return;
+    }
+
+    if (!empresa || !isPlainObject(empresa)) {
+      els.empresaHeroName.textContent = 'Dados da Empresa';
+      els.empresaHeroSubtitle.textContent = 'Informações cadastrais da empresa vinculada à sua conta';
+      els.empresaHeroStatus.innerHTML = '';
+      els.empresaHeroStatus.hidden = true;
+      return;
+    }
+
+    const titleCandidate =
+      (empresa.nomeFantasia && String(empresa.nomeFantasia).trim()) ||
+      (empresa.razaoSocial && String(empresa.razaoSocial).trim()) ||
+      (empresa.nome && String(empresa.nome).trim()) ||
+      'Dados da Empresa';
+
+    els.empresaHeroName.textContent = titleCandidate;
+
+    const subtitleParts = [];
+    if (empresa.razaoSocial && String(empresa.razaoSocial).trim() && String(empresa.razaoSocial).trim() !== titleCandidate) {
+      subtitleParts.push(String(empresa.razaoSocial).trim());
+    }
+    const heroDocEntry =
+      empresa.documento !== undefined && empresa.documento !== null && String(empresa.documento).trim() !== ''
+        ? { key: 'documento', value: empresa.documento }
+        : empresa.cnpj !== undefined && empresa.cnpj !== null && String(empresa.cnpj).trim() !== ''
+          ? { key: 'cnpj', value: empresa.cnpj }
+          : empresa.cpf !== undefined && empresa.cpf !== null && String(empresa.cpf).trim() !== ''
+            ? { key: 'cpf', value: empresa.cpf }
+            : null;
+    if (heroDocEntry) {
+      const formattedHeroDoc = formatDocumento(heroDocEntry.value);
+      if (formattedHeroDoc !== '—') {
+        subtitleParts.push(getDocumentoLabel(heroDocEntry.key, heroDocEntry.value) + ' ' + formattedHeroDoc);
+      }
+    }
+
+    els.empresaHeroSubtitle.textContent =
+      subtitleParts.length > 0
+        ? subtitleParts.join(' · ')
+        : 'Informações cadastrais da empresa vinculada à sua conta';
+
+    let heroBadgeHtml = '';
+    if (Object.prototype.hasOwnProperty.call(empresa, 'status') && empresa.status !== null && empresa.status !== '') {
+      heroBadgeHtml = getEmpresaStatusBadgeHtml('status', empresa.status);
+    } else if (Object.prototype.hasOwnProperty.call(empresa, 'ativo') && empresa.ativo !== null && empresa.ativo !== undefined) {
+      heroBadgeHtml = getEmpresaStatusBadgeHtml('ativo', empresa.ativo);
+    } else if (Object.prototype.hasOwnProperty.call(empresa, 'ativa') && empresa.ativa !== null && empresa.ativa !== undefined) {
+      heroBadgeHtml = getEmpresaStatusBadgeHtml('ativa', empresa.ativa);
+    }
+
+    if (heroBadgeHtml) {
+      els.empresaHeroStatus.innerHTML = heroBadgeHtml;
+      els.empresaHeroStatus.hidden = false;
+    } else {
+      els.empresaHeroStatus.innerHTML = '';
+      els.empresaHeroStatus.hidden = true;
+    }
+  }
+
+  function renderEmpresaSkeleton() {
+    if (!els.empresaContent) {
+      return;
+    }
+
+    function buildSkeletonCard(fieldCount) {
+      const items = [];
+      for (let i = 0; i < fieldCount; i += 1) {
+        items.push(
+          '<div class="company-field">' +
+            '<span class="skeleton-bar skeleton-label"></span>' +
+            '<span class="skeleton-bar skeleton-value"></span>' +
+          '</div>'
+        );
+      }
+      return (
+        '<div class="card" aria-hidden="true">' +
+          '<div class="card-header">' +
+            '<span class="skeleton-bar skeleton-title"></span>' +
+          '</div>' +
+          '<div class="card-body">' +
+            '<div class="company-fields-grid">' + items.join('') + '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    els.empresaContent.innerHTML =
+      '<div role="status" aria-label="Carregando dados da empresa" class="company-content">' +
+        buildSkeletonCard(6) +
+        buildSkeletonCard(6) +
+      '</div>';
+  }
+
+  function renderEmpresaForbidden() {
+    if (!els.empresaContent) {
+      return;
+    }
+
+    els.empresaContent.innerHTML =
+      '<div class="card">' +
+        '<div class="company-state-card" role="alert">' +
+          '<div class="company-state-icon company-state-icon-amber" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+              '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>' +
+              '<path d="M7 11V7a5 5 0 0 1 10 0v4"></path>' +
+            '</svg>' +
+          '</div>' +
+          '<h4 class="company-state-title">Acesso restrito</h4>' +
+          '<p class="company-state-message">Seu perfil não tem permissão para visualizar os dados da empresa.</p>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderEmpresaError(message) {
+    if (!els.empresaContent) {
+      return;
+    }
+
+    const displayMessage =
+      message || 'Não foi possível conectar ao servidor para carregar os dados da empresa. Tente novamente em instantes.';
+
+    els.empresaContent.innerHTML =
+      '<div class="card">' +
+        '<div class="company-state-card" role="alert">' +
+          '<div class="company-state-icon company-state-icon-danger" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+              '<circle cx="12" cy="12" r="10"></circle>' +
+              '<line x1="12" y1="8" x2="12" y2="12"></line>' +
+              '<line x1="12" y1="16" x2="12.01" y2="16"></line>' +
+            '</svg>' +
+          '</div>' +
+          '<h4 class="company-state-title">Não foi possível carregar os dados da empresa</h4>' +
+          '<p class="company-state-message">' + escapeHtml(displayMessage) + '</p>' +
+          '<div class="company-state-actions">' +
+            '<button type="button" class="btn btn-primary btn-sm" data-action="retry-empresa">Tentar novamente</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderEmpresaCard(title, iconType, items) {
+    const fieldsHtml = items
+      .map(function (item) {
+        const formatted = formatEmpresaFieldValue(item.key, item.value);
+        const fieldClasses = ['company-field'];
+        if (formatted.isWide) {
+          fieldClasses.push('company-field-wide');
+        }
+        const valueClasses = ['company-field-value'];
+        if (formatted.isEmpty) {
+          valueClasses.push('is-empty');
+        }
+        if (formatted.isMono) {
+          valueClasses.push('is-mono');
+        }
+        if (formatted.isTabular) {
+          valueClasses.push('is-tabular');
+        }
+
+        return (
+          '<div class="' + fieldClasses.join(' ') + '">' +
+            '<span class="company-field-label">' + escapeHtml(item.label) + '</span>' +
+            '<div class="' + valueClasses.join(' ') + '">' + formatted.html + '</div>' +
+          '</div>'
+        );
+      })
+      .join('');
+
+    return (
+      '<div class="card">' +
+        '<div class="card-header">' +
+          '<div class="company-card-title-group">' +
+            '<div class="company-card-icon" aria-hidden="true">' + getEmpresaSectionIconSvg(iconType) + '</div>' +
+            '<h3 class="card-title">' + escapeHtml(title) + '</h3>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card-body">' +
+          '<div class="company-fields-grid">' + fieldsHtml + '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderEmpresaData(empresa) {
+    if (!els.empresaContent) {
+      return;
+    }
+
+    if (!empresa || !isPlainObject(empresa) || Object.keys(empresa).length === 0) {
+      els.empresaContent.innerHTML =
+        '<div class="card">' +
+          '<div class="empty-state">Nenhum dado cadastral foi retornado para esta empresa.</div>' +
+        '</div>';
+      return;
+    }
+
+    const processedKeys = new Set();
+    const cards = [];
+
+    // 1) Informações Cadastrais
+    const cadastraisItems = [];
+    EMPRESA_CADASTRAIS_KEYS.forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(empresa, key) && !isPlainObject(empresa[key])) {
+        processedKeys.add(key);
+        const label =
+          key === 'documento' || key === 'cnpj' || key === 'cpf' || key === 'cpfCnpj'
+            ? getDocumentoLabel(key, empresa[key])
+            : humanizeFieldKey(key, true);
+        cadastraisItems.push({
+          key: key,
+          label: label,
+          value: empresa[key],
+        });
+      }
+    });
+    if (cadastraisItems.length > 0) {
+      cards.push({ title: 'Informações Cadastrais', icon: 'company', items: cadastraisItems });
+    }
+
+    // 2) Contato
+    const contatoItems = [];
+    EMPRESA_CONTATO_KEYS.forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(empresa, key) && !isPlainObject(empresa[key])) {
+        processedKeys.add(key);
+        contatoItems.push({
+          key: key,
+          label: humanizeFieldKey(key, true),
+          value: empresa[key],
+        });
+      }
+    });
+    if (contatoItems.length > 0) {
+      cards.push({ title: 'Contato', icon: 'contact', items: contatoItems });
+    }
+
+    // 3) Endereço (propriedades diretas e/ou objeto aninhado `endereco`)
+    const enderecoItems = [];
+    const enderecoAddedKeys = new Set();
+
+    if (Object.prototype.hasOwnProperty.call(empresa, 'endereco')) {
+      processedKeys.add('endereco');
+      const endVal = empresa.endereco;
+      if (isPlainObject(endVal)) {
+        const endKeys = Object.keys(endVal);
+        if (endKeys.length === 0) {
+          enderecoItems.push({
+            key: 'endereco',
+            label: 'Endereço',
+            value: null,
+          });
+        } else {
+          EMPRESA_ENDERECO_KEYS.forEach(function (subKey) {
+            if (Object.prototype.hasOwnProperty.call(endVal, subKey)) {
+              enderecoAddedKeys.add(subKey);
+              if (isPlainObject(endVal[subKey]) && Object.keys(endVal[subKey]).length > 0) {
+                flattenNestedObjectItems(endVal[subKey], humanizeFieldKey(subKey, false), 1).forEach(function (nestedItem) {
+                  enderecoItems.push(nestedItem);
+                });
+              } else {
+                enderecoItems.push({
+                  key: subKey,
+                  label: humanizeFieldKey(subKey, false),
+                  value: endVal[subKey],
+                });
+              }
+            }
+          });
+          endKeys.forEach(function (subKey) {
+            if (!enderecoAddedKeys.has(subKey)) {
+              enderecoAddedKeys.add(subKey);
+              if (isPlainObject(endVal[subKey]) && Object.keys(endVal[subKey]).length > 0) {
+                flattenNestedObjectItems(endVal[subKey], humanizeFieldKey(subKey, false), 1).forEach(function (nestedItem) {
+                  enderecoItems.push(nestedItem);
+                });
+              } else {
+                enderecoItems.push({
+                  key: subKey,
+                  label: humanizeFieldKey(subKey, false),
+                  value: endVal[subKey],
+                });
+              }
+            }
+          });
+        }
+      } else {
+        enderecoItems.push({
+          key: 'endereco',
+          label: 'Endereço',
+          value: endVal,
+        });
+      }
+    }
+
+    EMPRESA_ENDERECO_KEYS.forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(empresa, key) && !isPlainObject(empresa[key])) {
+        processedKeys.add(key);
+        if (!enderecoAddedKeys.has(key)) {
+          enderecoItems.push({
+            key: key,
+            label: humanizeFieldKey(key, true),
+            value: empresa[key],
+          });
+        }
+      }
+    });
+
+    if (enderecoItems.length > 0) {
+      cards.push({ title: 'Endereço', icon: 'address', items: enderecoItems });
+    }
+
+    // 4) Registro e Auditoria
+    const auditoriaItems = [];
+    EMPRESA_AUDITORIA_KEYS.forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(empresa, key) && !isPlainObject(empresa[key])) {
+        processedKeys.add(key);
+        auditoriaItems.push({
+          key: key,
+          label: humanizeFieldKey(key, true),
+          value: empresa[key],
+        });
+      }
+    });
+    if (auditoriaItems.length > 0) {
+      cards.push({ title: 'Registro e Auditoria', icon: 'audit', items: auditoriaItems });
+    }
+
+    // 5) Campos extras retornados pela API (objetos aninhados e propriedades adicionais)
+    const extraPrimitiveItems = [];
+    const extraNestedCards = [];
+
+    Object.keys(empresa).forEach(function (key) {
+      if (processedKeys.has(key)) {
+        return;
+      }
+      processedKeys.add(key);
+      const val = empresa[key];
+      if (isPlainObject(val) && Object.keys(val).length > 0) {
+        const nestedItems = flattenNestedObjectItems(val, '', 0);
+        if (nestedItems.length > 0) {
+          extraNestedCards.push({
+            title: humanizeFieldKey(key, true),
+            icon: 'extra',
+            items: nestedItems,
+          });
+        }
+      } else {
+        extraPrimitiveItems.push({
+          key: key,
+          label: humanizeFieldKey(key, true),
+          value: val,
+        });
+      }
+    });
+
+    extraNestedCards.forEach(function (nestedCard) {
+      cards.push(nestedCard);
+    });
+
+    if (extraPrimitiveItems.length > 0) {
+      cards.push({
+        title: 'Informações Adicionais',
+        icon: 'extra',
+        items: extraPrimitiveItems,
+      });
+    }
+
+    els.empresaContent.innerHTML = cards
+      .map(function (card) {
+        return renderEmpresaCard(card.title, card.icon, card.items);
+      })
+      .join('');
+  }
+
+  async function loadEmpresa(triggerBtn) {
+    const requestId = ++empresaRequestSeq;
+
+    if (triggerBtn) {
+      setButtonLoading(triggerBtn, true, 'Atualizando...');
+    }
+
+    if (!state.empresa) {
+      renderEmpresaHero(null);
+      renderEmpresaSkeleton();
+    } else if (els.empresaContent) {
+      els.empresaContent.classList.add('is-refreshing');
+    }
+
+    try {
+      const knownEmpresaId = state.user ? state.user.empresaId : null;
+      const result = await API.obterEmpresaDoUsuario(knownEmpresaId);
+
+      if (requestId !== empresaRequestSeq) {
+        return;
+      }
+
+      if (result && result.empresaId !== undefined && result.empresaId !== null && state.user) {
+        state.user.empresaId = result.empresaId;
+      }
+
+      const empresa = result ? result.empresa : null;
+      state.empresa = empresa;
+      renderEmpresaHero(empresa);
+      renderEmpresaData(empresa);
+    } catch (err) {
+      if (requestId !== empresaRequestSeq) {
+        return;
+      }
+      if (err && err.isUnauthorized) {
+        return;
+      }
+
+      if (err && err.status === 403) {
+        state.empresa = null;
+        renderEmpresaHero(null);
+        renderEmpresaForbidden();
+        if (triggerBtn) {
+          showToast('Seu perfil não tem permissão para visualizar os dados da empresa.', 'warning', 'Acesso restrito');
+        }
+        return;
+      }
+
+      const errorMsg =
+        err && err.isNetworkError
+          ? 'Não foi possível conectar ao servidor para carregar os dados da empresa. Verifique sua conexão e tente novamente.'
+          : (err && err.message) || 'Não foi possível carregar os dados da empresa.';
+
+      if (!state.empresa) {
+        renderEmpresaHero(null);
+        renderEmpresaError(errorMsg);
+      } else {
+        showToast(errorMsg, 'error');
+      }
+    } finally {
+      if (requestId === empresaRequestSeq && els.empresaContent) {
+        els.empresaContent.classList.remove('is-refreshing');
+      }
+      if (triggerBtn) {
+        setButtonLoading(triggerBtn, false);
+      }
+    }
+  }
+
+  /* ==========================================================================
      Inicialização e Bind de Eventos
      ========================================================================== */
 
@@ -1410,17 +2711,22 @@
     els.togglePasswordBtn = document.getElementById('toggle-password-btn');
     els.loginSubmitBtn = document.getElementById('login-submit-btn');
 
+    // Tema
+    els.themeToggleBtns = Array.prototype.slice.call(document.querySelectorAll('[data-theme-toggle]'));
+
     // App Shell
     els.appView = document.getElementById('app-view');
     els.sidebar = document.getElementById('sidebar');
+    els.sidebarBrandBtn = document.getElementById('sidebar-brand-btn');
     els.sidebarBackdrop = document.getElementById('sidebar-backdrop');
     els.sidebarCloseBtn = document.getElementById('sidebar-close-btn');
     els.menuToggleBtn = document.getElementById('menu-toggle-btn');
     els.navItems = Array.prototype.slice.call(document.querySelectorAll('.nav-item[data-section]'));
+    els.sidebarUserAvatar = document.getElementById('sidebar-user-avatar');
+    els.sidebarUserName = document.getElementById('sidebar-user-name');
+    els.sidebarUserRole = document.getElementById('sidebar-user-role');
     els.pageTitle = document.getElementById('page-title');
     els.pageSubtitle = document.getElementById('page-subtitle');
-    els.userDisplayName = document.getElementById('user-display-name');
-    els.userAvatar = document.getElementById('user-avatar');
     els.logoutBtn = document.getElementById('logout-btn');
 
     // Seções
@@ -1429,6 +2735,7 @@
       dispositivos: document.getElementById('section-dispositivos'),
       entrada: document.getElementById('section-entrada'),
       historico: document.getElementById('section-historico'),
+      empresa: document.getElementById('section-empresa'),
     };
 
     // Produtos
@@ -1490,6 +2797,13 @@
     els.filterPills = Array.prototype.slice.call(document.querySelectorAll('.filter-pill[data-filter]'));
     els.historicoRefreshBtn = document.getElementById('historico-refresh-btn');
     els.historicoTbody = document.getElementById('historico-tbody');
+
+    // Dados da Empresa
+    els.empresaHeroName = document.getElementById('empresa-hero-name');
+    els.empresaHeroStatus = document.getElementById('empresa-hero-status');
+    els.empresaHeroSubtitle = document.getElementById('empresa-hero-subtitle');
+    els.empresaRefreshBtn = document.getElementById('empresa-refresh-btn');
+    els.empresaContent = document.getElementById('empresa-content');
   }
 
   function bindEvents() {
@@ -1499,15 +2813,32 @@
     els.logoutBtn.addEventListener('click', handleLogout);
     attachAutoClearErrors(els.loginForm);
 
-    // Menu & Sidebar mobile
+    // Tema (Login + Topbar)
+    els.themeToggleBtns.forEach(function (btn) {
+      btn.addEventListener('click', toggleTheme);
+    });
+
+    // Menu & Sidebar (Desktop + Mobile)
+    if (els.sidebarBrandBtn) {
+      els.sidebarBrandBtn.addEventListener('click', function () {
+        switchSection('empresa');
+      });
+    }
     els.navItems.forEach(function (btn) {
       btn.addEventListener('click', function () {
         switchSection(btn.dataset.section);
       });
     });
-    els.menuToggleBtn.addEventListener('click', openMobileSidebar);
-    els.sidebarCloseBtn.addEventListener('click', closeMobileSidebar);
-    els.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+    els.menuToggleBtn.addEventListener('click', function () {
+      setSidebarOpen(true);
+    });
+    els.sidebarCloseBtn.addEventListener('click', function () {
+      setSidebarOpen(false);
+    });
+    els.sidebarBackdrop.addEventListener('click', function () {
+      setSidebarOpen(false);
+    });
+    global.addEventListener('resize', handleViewportResize);
 
     // Produtos
     els.produtoForm.addEventListener('submit', handleProdutoSubmit);
@@ -1546,8 +2877,8 @@
       if (event.key === 'Escape') {
         if (!els.confirmModal.hidden) {
           closeConfirmModal();
-        } else if (els.sidebar.classList.contains('is-open')) {
-          closeMobileSidebar();
+        } else if (isMobileViewport() && state.sidebarOpen) {
+          setSidebarOpen(false);
         }
       }
     });
@@ -1582,10 +2913,26 @@
     els.historicoRefreshBtn.addEventListener('click', function () {
       loadHistorico(els.historicoRefreshBtn);
     });
+
+    // Dados da Empresa
+    if (els.empresaRefreshBtn) {
+      els.empresaRefreshBtn.addEventListener('click', function () {
+        loadEmpresa(els.empresaRefreshBtn);
+      });
+    }
+    if (els.empresaContent) {
+      els.empresaContent.addEventListener('click', function (event) {
+        const retryBtn = event.target.closest('button[data-action="retry-empresa"]');
+        if (retryBtn) {
+          loadEmpresa();
+        }
+      });
+    }
   }
 
   function init() {
     cacheElements();
+    applyTheme(getSavedTheme(), false);
     bindEvents();
     API.setUnauthorizedHandler(handleSessionExpired);
 
